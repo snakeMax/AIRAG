@@ -3,6 +3,12 @@
 ## [Unreleased] - Notes Mode ("Lookup Update")
 
 ### Fixed
+- **Opening Excel files**: dates showed as day numbers (46095), and percentages, currency, decimals and thousands separators were ignored; cells now show as Excel shows them, empty cells in the shared text list no longer shift every later cell, hidden sheets are left out, and leading empty columns are dropped
+- **Tables with a | in a cell** split into extra columns when shown
+- **Opening HTML files** (on phones, and on PCs for simple pages): headings, lists and tables came out as loose lines; they keep their structure now
+- **PowerPoint tables** came out as bullet lists; they're tables now
+- **PDF tables** came out one cell per line; lined-up columns become tables (two-column text stays text)
+- **Text files (.txt)**: line breaks are kept and nothing in them is read as Markdown
 - **Wikipedia pages showing as unreadable**: Wikipedia (and other Wikimedia sites) is now read through its official API with an honest app name, as Wikimedia requires since 2025; one refusal no longer marks all of Wikipedia as blocked
 
 ### Added

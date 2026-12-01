@@ -88,6 +88,18 @@ def _sources(block: str) -> List[dict]:
     return out
 
 
+def plain_text_md(text: str) -> str:
+    """A .txt file shown as written: its line breaks kept (short lines, lists, poems, logs) while
+    hard-wrapped prose (long lines) still flows as paragraphs; nothing in it is read as Markdown."""
+    out = []
+    for line in text.replace("\r\n", "\n").split("\n"):
+        esc = re.sub(r"([\\`*_\[\]#|>])", r"\\\1", line.rstrip())
+        esc = re.sub(r"^(\s*)(\d+)([.)])", r"\1\2\\\3", esc)        # "1." isn't a list here
+        esc = re.sub(r"^(\s*)([-+])(\s)", r"\1\\\2\3", esc)
+        out.append(esc + ("  " if esc.strip() and len(line) < 72 else ""))
+    return "\n".join(out)
+
+
 def parse_markdown(text: str, name: str = "") -> dict:
     """AIRAG's saved Markdown (properties + article + "## Sources"), or any other Markdown file."""
     meta, body = _front_matter(text.replace("\r\n", "\n"))
@@ -173,21 +185,17 @@ def parse_html(text: str, name: str = "") -> dict:
         imgs = [{"src": im["src"], "alt": im.get("alt", "")} for im in soup.select("main img[src^='data:image/']")][:16]
         rec["images"] = _clean_images(imgs)
         return rec
-    # older exports and other web pages: take the readable text
-    md = None
+    # older exports and other web pages: AIRAG's own reader keeps headings, lists and tables; for a saved web
+    # page full of menus and boilerplate, trafilatura's cleaned-up text is used instead when it's far shorter
+    from . import filereaders
+    md = filereaders.read(name if name.lower().endswith((".html", ".htm")) else "page.html", text.encode("utf-8")).text
     try:
         import trafilatura
-    except ImportError:                   # Android has no trafilatura: plain readable text
-        trafilatura = None
-        from . import filereaders
-        md = filereaders.read(name if name.lower().endswith((".html", ".htm")) else "page.html", text.encode("utf-8")).text
-    for fmt in ("markdown", "txt") if trafilatura else ():
-        try:
-            md = trafilatura.extract(text, output_format=fmt, include_links=True, include_tables=True)
-        except Exception:
-            md = None
-        if md:
-            break
+        clean = trafilatura.extract(text, output_format="markdown", include_links=True, include_tables=True) or ""
+    except Exception:                     # Android has no trafilatura
+        clean = ""
+    if clean and len(clean) > 800 and len(md) > 3 * len(clean):
+        md = clean
     if not md:
         raise NotOpenable("No readable text was found in this web page.")
     title = (soup.title.string or "").strip() if soup.title and soup.title.string else (Path(name).stem or "Web page")
@@ -231,6 +239,8 @@ def parse(name: str, text: str = "", trusted: bool = False, data: Optional[bytes
     if data is not None:
         text = filereaders.decode(data)
     if kind == "md":
+        if name.lower().endswith(".txt"):
+            text = plain_text_md(text)
         return parse_markdown(text, name)
     if kind == "json":
         try:

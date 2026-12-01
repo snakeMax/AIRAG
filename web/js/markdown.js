@@ -25,6 +25,9 @@ export function allowLinks(urls) { allowed = urls ? new Set(urls.map(normUrl)) :
 
 export function inline(src) {
   let s = esc(src);
+  // backslash escapes (\* \_ \| \# \[ ...): the character is shown as it is, never as formatting
+  const escs = [];
+  s = s.replace(/\\(&gt;|&lt;|&amp;|[\\`*_\[\]{}()#+\-.!|~])/g, (m, c) => { escs.push(c); return `\u0004${escs.length - 1}\u0004`; });
   const codes = [];
   s = s.replace(/`([^`]+)`/g, (m, c) => { codes.push(c); return `\u0001${codes.length - 1}\u0001`; });
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) =>
@@ -36,7 +39,8 @@ export function inline(src) {
   s = s.replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+?)__/g, "<strong>$1</strong>");
   s = s.replace(/(^|[^*\p{L}\p{N}])\*(?!\s)([^*]+?)\*(?!\*)/gu, "$1<em>$2</em>");
   s = s.replace(/(^|[^\p{L}\p{N}])_(?!\s)([^_]+?)_(?![\p{L}\p{N}])/gu, "$1<em>$2</em>");
-  s = s.replace(/\u0001(\d+)\u0001/g, (m, i) => `<code>${codes[+i]}</code>`);
+  s = s.replace(/\u0001(\d+)\u0001/g, (m, i) => `<code>${codes[+i].replace(/\u0004(\d+)\u0004/g, (x, k) => "\\" + escs[+k])}</code>`);
+  s = s.replace(/\u0004(\d+)\u0004/g, (m, i) => escs[+i]);
   return s;
 }
 
@@ -81,7 +85,8 @@ export function render(md) {
       continue;
     }
     if (isTableRow(l) && i + 1 < lines.length && isTableSep(lines[i + 1])) {
-      const cells = r => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+      // split on | but not on \| (a pipe inside a cell, as file tables write it)
+      const cells = r => r.trim().replace(/^\|/, "").replace(/(^|[^\\])\|$/, "$1").split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|"));
       const head = cells(l);
       const aligns = cells(lines[i + 1]).map(c => (c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : ""));
       i += 2;
@@ -113,7 +118,8 @@ export function render(md) {
     const buf = [l];
     i++;
     while (i < lines.length && lines[i].trim() && !startsBlock(lines[i], lines[i + 1])) buf.push(lines[i++]);
-    out.push(`<p>${inline(buf.join(" "))}</p>`);
+    // a line ending in two spaces or a backslash is a line break (Markdown's hard break)
+    out.push(`<p>${buf.map((x, k) => inline(x.replace(/(\s{2,}|\\)$/, "")) + (k < buf.length - 1 ? (/(\s{2,}|\\)$/.test(x) ? "<br>" : " ") : "")).join("")}</p>`);
   }
   return out.join("\n");
 }

@@ -300,11 +300,123 @@ def _read_docx(data: bytes, name: str) -> Doc:
 
 
 # ---------------------------------------------------------------- Excel (.xlsx)
+# Cells are shown the way Excel shows them, as far as a plain reader can: dates and times from their date
+# formats (Excel stores them as day numbers), percentages, fixed decimals, thousands separators and
+# currency/unit text from the cell's number format; other numbers without float noise (0.1+0.2 = 0.3).
 def _col(ref: str) -> int:
     n = 0
     for ch in re.match(r"[A-Z]*", ref).group(0):
         n = n * 26 + ord(ch) - 64
     return max(0, n - 1)
+
+
+_BUILTIN_FMT = {1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%", 11: "0.00E+00",
+                14: "yyyy-mm-dd", 15: "d-mmm-yy", 16: "d-mmm", 17: "mmm-yy", 18: "h:mm AM/PM", 19: "h:mm:ss AM/PM",
+                20: "h:mm", 21: "h:mm:ss", 22: "yyyy-mm-dd h:mm", 37: "#,##0", 38: "#,##0", 39: "#,##0.00",
+                40: "#,##0.00", 45: "mm:ss", 46: "[h]:mm:ss", 47: "mm:ss.0", 48: "##0.0E+0", 49: "@"}
+
+
+def _number(x: float) -> str:
+    if x == int(x) and abs(x) < 1e15:
+        return str(int(x))
+    out = f"{x:.15g}"
+    if "e" in out and 1e-6 <= abs(x) < 1e15:
+        out = f"{x:.12f}".rstrip("0").rstrip(".")
+    return out
+
+
+def _excel_styles(styles_xml: str) -> List[str]:
+    """Number format code for each cell style index (the s="" of a cell)."""
+    custom = {int(i): html.unescape(c) for i, c in re.findall(r'<numFmt\b[^>]*numFmtId="(\d+)"[^>]*formatCode="([^"]*)"', styles_xml)}
+    custom.update({int(i): html.unescape(c) for c, i in re.findall(r'<numFmt\b[^>]*formatCode="([^"]*)"[^>]*numFmtId="(\d+)"', styles_xml)})
+    m = re.search(r"<cellXfs\b[^>]*>(.*?)</cellXfs>", styles_xml, re.S)
+    out = []
+    for xf in re.findall(r"<xf\b([^>]*)", m.group(1) if m else ""):
+        fid = re.search(r'numFmtId="(\d+)"', xf)
+        n = int(fid.group(1)) if fid else 0
+        out.append(custom.get(n) or _BUILTIN_FMT.get(n, "General"))
+    return out
+
+
+def _fmt_clean(code: str) -> str:
+    """The first section of a format, without colours, conditions, quoted text, escapes and padding."""
+    code = code.split(";")[0]
+    code = re.sub(r'"[^"]*"|\\.|_.|\*.', "", code)
+    return re.sub(r"\[[^\]]*\]", lambda m: m.group(0) if re.match(r"\[[hms]+\]$", m.group(0), re.I) else "", code)
+
+
+def _is_date_fmt(code: str) -> bool:
+    return bool(re.search(r"[dmyhs]", _fmt_clean(code).lower().replace("general", "")))
+
+
+def _excel_date(x: float, code: str, base1904: bool) -> str:
+    import datetime as _dt
+    c0 = _fmt_clean(code).lower()
+    if re.search(r"\[h+\]", c0):                           # durations: [h]:mm(:ss), no calendar involved
+        total = round(x * 86400)
+        return f"{total // 3600}:{total % 3600 // 60:02d}" + (f":{total % 60:02d}" if "s" in c0 else "")
+    try:
+        base = _dt.datetime(1904, 1, 1) if base1904 else _dt.datetime(1899, 12, 30)
+        if not base1904 and x < 61:
+            x += 1                          # Excel's made-up 29 Feb 1900
+        d = base + _dt.timedelta(days=x)
+    except (OverflowError, ValueError):
+        return _number(x)
+    c = _fmt_clean(code).lower()
+    has_date = bool(re.search(r"[dy]", c)) or bool(re.search(r"m{3,}", c)) or (("m" in c) and not re.search(r"[hs]", c))
+    has_time = bool(re.search(r"[hs]", c))
+    secs = "s" in c
+    t = d.strftime("%H:%M:%S" if secs else "%H:%M")
+    if has_date and has_time:
+        return d.strftime("%Y-%m-%d ") + t
+    if has_time:
+        return t
+    if "y" not in c and "d" in c:                              # day and month only
+        return d.strftime("%d %b")
+    if "d" not in c:                                           # month and year
+        return d.strftime("%b %Y")
+    return d.strftime("%Y-%m-%d")
+
+
+def _excel_value(raw: str, code: str, base1904: bool) -> str:
+    try:
+        x = float(raw)
+    except ValueError:
+        return raw
+    if not code or code in ("General", "@"):
+        return _number(x)
+    if _is_date_fmt(code):
+        return _excel_date(x, code, base1904)
+    first = code.split(";")
+    sect = first[1] if x < 0 and len(first) > 1 and first[1].strip() else first[0]
+    neg = x < 0 and sect is not first[0]
+    lit = re.findall(r'"([^"]*)"|\[\$([^\]-]*)[^\]]*\]|\\(.)', sect)
+    prefix_suffix = sect
+    clean = _fmt_clean(sect)
+    if re.search(r"E[+-]", clean, re.I):
+        dec = len((re.search(r"\.(0+)", clean) or [None, ""])[1])
+        return f"{x:.{dec}E}"
+    pct = "%" in clean
+    v = abs(x) if neg else x
+    if pct:
+        v *= 100
+    dec_m = re.search(r"\.([0#?]+)", clean)
+    most = len(dec_m.group(1)) if dec_m else 0                       # 0.0# = at least 1, at most 2 decimals
+    least = len(dec_m.group(1).rstrip("#?")) if dec_m else 0
+    out = f"{v:,.{most}f}" if "," in clean.split(".")[0] else f"{v:.{most}f}"
+    if most > least:
+        whole, _, frac = out.partition(".")
+        frac = frac[:least] + frac[least:].rstrip("0")
+        out = whole + ("." + frac if frac else "")
+    sym = "".join(a or b or c for a, b, c in lit).strip()
+    if sym:
+        before = prefix_suffix.find("0") > 0 and (prefix_suffix.find('"') < prefix_suffix.find("0") or prefix_suffix.find("[$") != -1 and prefix_suffix.find("[$") < prefix_suffix.find("0"))
+        out = f"{sym} {out}" if before else f"{out} {sym}"
+    if pct:
+        out += "%"
+    if neg:
+        out = f"({out})" if "(" in sect else "-" + out
+    return out
 
 
 def _read_xlsx(data: bytes, name: str) -> Doc:
@@ -313,13 +425,20 @@ def _read_xlsx(data: bytes, name: str) -> Doc:
         names = set(z.namelist())
         shared = []
         if "xl/sharedStrings.xml" in names:
-            for si in re.findall(r"<si>(.*?)</si>", _zip_read(z, "xl/sharedStrings.xml", budget), re.S):
-                shared.append("".join(html.unescape(t) for t in re.findall(r"<t(?:\s[^>]*)?>(.*?)</t>", si, re.S)))
+            sx = _zip_read(z, "xl/sharedStrings.xml", budget)
+            # <si/> (empty) counts too; phonetic guides (<rPh>) aren't part of the text
+            for si in re.finditer(r"<si\s*/>|<si\b[^>]*>(.*?)</si>", sx, re.S):
+                body = re.sub(r"<rPh\b.*?</rPh>", "", si.group(1) or "", flags=re.S)
+                shared.append("".join(html.unescape(t) for t in re.findall(r"<t(?:\s[^>]*)?>(.*?)</t>", body, re.S)))
         wb = _zip_read(z, "xl/workbook.xml", budget) if "xl/workbook.xml" in names else ""
+        base1904 = bool(re.search(r'date1904="(1|true)"', wb))
+        fmts = _excel_styles(_zip_read(z, "xl/styles.xml", budget)) if "xl/styles.xml" in names else []
         wrels = _rels(z, "xl/_rels/workbook.xml.rels", budget)
         sheets = []
         for m in re.finditer(r"<sheet\b([^>]*)/?>", wb):
             a = dict(re.findall(r'([\w:]+)="([^"]*)"', m.group(1)))
+            if a.get("state") in ("hidden", "veryHidden"):
+                continue
             target = wrels.get(a.get("r:id", ""), ("", False))[0]
             path = target.lstrip("/") if target.startswith("/") else "xl/" + target
             if path in names:
@@ -329,14 +448,16 @@ def _read_xlsx(data: bytes, name: str) -> Doc:
         parts, links, n = [], [], 0
         for sname, path in sheets[:MAX_TABLES]:
             xml = _zip_read(z, path, budget)
-            grid: List[List[str]] = []
+            rows: Dict[int, Dict[int, str]] = {}
             truncated = False
-            for i, row in enumerate(re.finditer(r"<row\b[^>]*>(.*?)</row>", xml, re.S)):
-                if i >= MAX_ROWS:
+            for row in re.finditer(r"<row\b([^>]*?)(?:/>|>(.*?)</row>)", xml, re.S):
+                rn = re.search(r'\br="(\d+)"', row.group(1))
+                r_i = int(rn.group(1)) - 1 if rn else (max(rows) + 1 if rows else 0)
+                if len(rows) >= MAX_ROWS:
                     truncated = True
                     break
                 cells: Dict[int, str] = {}
-                for c in re.finditer(r"<c\b([^>]*?)(?:/>|>(.*?)</c>)", row.group(1), re.S):
+                for c in re.finditer(r"<c\b([^>]*?)(?:/>|>(.*?)</c>)", row.group(2) or "", re.S):
                     a = dict(re.findall(r'(\w+)="([^"]*)"', c.group(1)))
                     inner = c.group(2) or ""
                     v = re.search(r"<v>(.*?)</v>", inner, re.S)
@@ -350,16 +471,31 @@ def _read_xlsx(data: bytes, name: str) -> Doc:
                         val = _x(inner)
                     elif typ == "b" and v:
                         val = "TRUE" if v.group(1) == "1" else "FALSE"
+                    elif typ in ("str", "e") and v:
+                        val = html.unescape(v.group(1))
+                    elif v and v.group(1):
+                        try:
+                            code = fmts[int(a.get("s", "0"))] if fmts else "General"
+                        except (ValueError, IndexError):
+                            code = "General"
+                        val = _excel_value(html.unescape(v.group(1)), code, base1904)
                     else:
-                        f = re.search(r"<f>(.*?)</f>", inner, re.S)
-                        val = html.unescape(v.group(1)) if v and v.group(1) else ("=" + html.unescape(f.group(1)) if f else "")
+                        f = re.search(r"<f\b[^>]*>(.*?)</f>", inner, re.S)
+                        val = "=" + html.unescape(f.group(1)) if f else ""
                     col = _col(a.get("r", "")) if a.get("r") else len(cells)
-                    if col < MAX_COLS:
+                    if col < MAX_COLS and val != "":
                         cells[col] = val
                 if cells:
-                    grid.append([cells.get(k, "") for k in range(max(cells) + 1)])
+                    rows[r_i] = cells
+            # merged cells: the value shows in the first cell only (as in Excel); nothing to copy
             srels = _rels(z, path.rsplit("/", 1)[0] + "/_rels/" + path.rsplit("/", 1)[1] + ".rels", budget)
             links += _outside(srels)
+            if rows:
+                width = max(max(c) for c in rows.values()) + 1
+                first_col = min(min(c) for c in rows.values())        # drop leading empty columns
+                grid = [[rows[r].get(k, "") for k in range(first_col, width)] for r in sorted(rows)]
+            else:
+                grid = []
             table = md_table(grid)
             if table:
                 parts.append(f"## {sname}\n\n{table}" + (f"\n\n*Only the first {MAX_ROWS} rows are shown.*" if truncated else ""))
@@ -380,15 +516,24 @@ def _read_pptx(data: bytes, name: str) -> Doc:
         slides = sorted((n for n in names if re.match(r"ppt/slides/slide\d+\.xml$", n)), key=lambda s: int(re.search(r"(\d+)", s.rsplit("/", 1)[1]).group(1)))
         parts, links = [], []
         for i, s in enumerate(slides[:MAX_SLIDES], 1):
-            paras = _paras(_zip_read(z, s, budget))
+            sx = _zip_read(z, s, budget)
+            # tables on a slide become real tables (their cells used to come out as a list of bullets)
+            tables = []
+            for tb in re.findall(r"<a:tbl>(.*?)</a:tbl>", sx, re.S):
+                grid = [[" ".join(_paras(tc)) for tc in re.findall(r"<a:tc\b[^>]*>(.*?)</a:tc>", tr, re.S)]
+                        for tr in re.findall(r"<a:tr\b[^>]*>(.*?)</a:tr>", tb, re.S)]
+                t = md_table(grid)
+                if t:
+                    tables.append(t)
+            paras = _paras(re.sub(r"<a:tbl>.*?</a:tbl>", "", sx, flags=re.S))
             num = re.search(r"(\d+)", s.rsplit("/", 1)[1]).group(1)
             note_path = f"ppt/notesSlides/notesSlide{num}.xml"
             notes = [p for p in _paras(_zip_read(z, note_path, budget)) if not p.isdigit()] if note_path in names else []
             links += _outside(_rels(z, f"ppt/slides/_rels/slide{num}.xml.rels", budget))
-            if not paras and not notes:
+            if not paras and not notes and not tables:
                 continue
             head = paras[0] if paras else f"Slide {i}"
-            block = [f"## {i}. {head}"] + [f"- {p}" for p in paras[1:]]
+            block = [f"## {i}. {head}"] + [f"- {p}" for p in paras[1:]] + ["\n" + t + "\n" for t in tables]
             if notes:
                 block.append("*Notes:* " + " ".join(notes))
             parts.append("\n".join(block))
@@ -469,14 +614,155 @@ def _read_odf(data: bytes, name: str) -> Doc:
 
 
 # ---------------------------------------------------------------- PDF, HTML, RTF
+def _pdf_layout_md(page_text: str) -> Tuple[str, List[str], int]:
+    """A page read with its layout kept: runs of lines that line up in short columns become tables, the rest
+    plain text. Two-column prose (long cells) stays text."""
+    lines = page_text.splitlines()
+    out: List[str] = []
+    tables: List[str] = []
+    columns = 0                        # lines that look like two columns of prose
+    i = 0
+    split = lambda l: [c for c in re.split(r"\s{3,}", l.strip()) if c]
+    while i < len(lines):
+        cells = split(lines[i])
+        if len(cells) >= 2:
+            run = [cells]
+            j = i + 1
+            while j < len(lines) and len(split(lines[j])) >= 2:
+                run.append(split(lines[j]))
+                j += 1
+            flat = [c for r in run for c in r]
+            if len(run) >= 2 and max(len(c) for c in flat) <= 40 and sum(map(len, flat)) / len(flat) <= 25:
+                width = max(len(r) for r in run)
+                if sum(1 for r in run if len(r) == width) >= len(run) / 2:
+                    tables.append(md_table([r + [""] * (width - len(r)) for r in run]))
+                    out += ["", tables[-1], ""]
+                    i = j
+                    continue
+            columns += sum(1 for r in run if max(map(len, r)) > 40)
+        out.append(re.sub(r"\s{2,}", " ", lines[i].strip()))
+        i += 1
+    text = "\n".join(out)
+    return re.sub(r"\n{3,}", "\n\n", text).strip(), tables, columns
+
+
 def _read_pdf(data: bytes, name: str) -> Doc:
     from pypdf import PdfReader
     try:
         reader = PdfReader(io.BytesIO(data))
-        text = "\n\n".join((pg.extract_text() or "") for pg in reader.pages[:400])
+        pages, tables = [], 0
+        for pg in reader.pages[:400]:
+            plain = pg.extract_text() or ""
+            try:                                  # layout mode keeps table columns lined up
+                t, found, columns = _pdf_layout_md(pg.extract_text(extraction_mode="layout") or "")
+            except Exception:
+                t, found, columns = plain, [], 0
+            if not found:
+                t = plain                         # no tables: the plain reading order is better for prose
+            elif columns > 3:                     # two-column prose: plain text, then the tables
+                t = plain + "\n\n" + "\n\n".join(found)
+            tables += len(found)
+            pages.append(t)
+        text = "\n\n".join(pages)
     except Exception:
         raise Unreadable("The PDF couldn't be read.")
-    return Doc(text, kind="document", links=links_in(text))
+    return Doc(text, kind="document", links=links_in(text), tables=tables)
+
+
+_INLINE = {"a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "dfn", "em", "font", "i", "kbd", "label", "mark",
+           "q", "s", "samp", "small", "span", "strong", "sub", "sup", "time", "u", "var", "wbr", "del", "ins", "tt", "big", "nobr"}
+_SKIP_TAGS = {"img", "svg", "canvas", "video", "audio", "map", "button", "input", "select", "textarea", "form", "nav",
+              "script", "style", "noscript", "template", "iframe", "object"}
+
+
+def _html_md(node) -> str:
+    """HTML to Markdown, keeping what a reader needs: headings, paragraphs, lists (nested), tables, quotes, code."""
+    from bs4 import NavigableString, Tag, Comment
+    blocks: List[str] = []
+    norm = lambda t: re.sub(r"\s+", " ", t).strip()
+
+    def text_of(el) -> str:
+        return norm(el.get_text(" ", strip=True))
+
+    def list_lines(el, depth: int) -> List[str]:
+        lines = []
+        for n, li in enumerate(el.find_all("li", recursive=False), 1):
+            subs = [x for x in li.find_all(["ul", "ol"]) if x.find_parent("li") is li]
+            own = "".join(str(x) if isinstance(x, NavigableString) else (x.get_text(" ") if x not in subs and not any(x in s.parents for s in subs) and x.name not in ("ul", "ol") else "")
+                          for x in li.children)
+            t = norm(own)
+            if t:
+                lines.append("  " * depth + (f"{n}. " if el.name == "ol" else "- ") + t)
+            for x in subs:
+                lines += list_lines(x, depth + 1)
+        return lines
+
+    def table_md(el) -> str:
+        rows = []
+        for tr in el.find_all("tr"):
+            if tr.find_parent("table") is not el:
+                continue
+            row = []
+            for c in tr.find_all(["th", "td"], recursive=False):
+                row.append(text_of(c))
+                span = str(c.get("colspan") or "1")
+                row += [""] * (min(int(span), MAX_COLS) - 1 if span.isdigit() else 0)
+            rows.append(row)
+        return md_table(rows[:MAX_ROWS])
+
+    def walk(el):
+        buf: List[str] = []
+
+        def flush():
+            t = norm("".join(buf))
+            buf.clear()
+            if t:
+                blocks.append(t)
+        for ch in el.children:
+            if isinstance(ch, Comment):
+                continue
+            if isinstance(ch, NavigableString):
+                buf.append(str(ch))
+                continue
+            if not isinstance(ch, Tag):
+                continue
+            tag = ch.name.lower()
+            if tag in _SKIP_TAGS:
+                continue
+            if tag in _INLINE:
+                buf.append(ch.get_text())
+                continue
+            if tag == "br":
+                flush()
+                continue
+            flush()
+            if re.fullmatch(r"h[1-6]", tag):
+                t = text_of(ch)
+                if t:
+                    blocks.append("#" * int(tag[1]) + " " + t)
+            elif tag in ("ul", "ol"):
+                lines = list_lines(ch, 0)
+                if lines:
+                    blocks.append("\n".join(lines))
+            elif tag == "table":
+                t = table_md(ch)
+                if t:
+                    blocks.append(t)
+            elif tag == "pre":
+                t = ch.get_text()
+                if t.strip():
+                    blocks.append("```\n" + t.strip("\n").replace("```", "ˋˋˋ") + "\n```")
+            elif tag == "blockquote":
+                t = text_of(ch)
+                if t:
+                    blocks.append("> " + t)
+            elif tag == "hr":
+                blocks.append("---")
+            else:                                  # p, div, section, article, li outside lists, figure, ...
+                walk(ch)
+        flush()
+    walk(node)
+    return "\n\n".join(blocks)
 
 
 def _read_html(data: bytes, name: str) -> Doc:
@@ -486,11 +772,17 @@ def _read_html(data: bytes, name: str) -> Doc:
         soup = BeautifulSoup(t, "lxml")
     except Exception:
         soup = BeautifulSoup(t, "html.parser")
-    for x in soup(["script", "style", "noscript", "template", "iframe", "object"]):
-        x.decompose()
+    for x in soup(["script", "style", "noscript", "template", "iframe", "object", "head"]):
+        if x.name != "head":
+            x.decompose()
     links = [a["href"] for a in soup.find_all("a", href=True) if re.match(r"https?://", a["href"], re.I)][:MAX_LINKS]
     title = soup.title.get_text(strip=True) if soup.title else ""
-    return Doc(soup.get_text("\n", strip=True), title=title, kind="document", links=links)
+    if soup.head:
+        soup.head.decompose()
+    body = soup.body or soup
+    text = _html_md(body)
+    tables = text.count("\n|---")
+    return Doc(text, title=title, kind="document", links=links, tables=tables)
 
 
 def _read_rtf(data: bytes, name: str) -> Doc:
