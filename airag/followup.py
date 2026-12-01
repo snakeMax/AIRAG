@@ -5,6 +5,7 @@ The answer streams back; on the way the AI may use the tools enabled for the sta
 """
 from __future__ import annotations
 
+import re
 import time
 from typing import AsyncIterator, List, Optional
 
@@ -58,6 +59,24 @@ claim the sources don't cover -> web_search then read_page). If a tool isn't lis
 by reasoning in plain text instead. At most {max_calls} tool uses, then answer."""
 
 
+OPENED_FILE = """The ARTICLE here is a file the reader opened in AIRAG (AIRAG didn't write it); answer from it.
+When its text has page headings like "## p. 12", cite the page for each statement as (p. 12)."""
+ARTICLE_CHARS = 9000
+_PAGE_MARK = re.compile(r"^\s*<!--page:(\d{1,5})-->\s*$", re.M)
+
+
+def article_text(rec: dict, question: str = "", selection: str = "") -> str:
+    """The article for the AI: whole when short; for a long one (a long PDF or document) the opening plus the
+    parts that fit the question and the selected text, page by page when it came from a PDF ("## p. N")."""
+    text = _PAGE_MARK.sub(lambda m: f"## p. {m.group(1)}", rec.get("article") or "")
+    if len(text) <= ARTICLE_CHARS:
+        return text
+    from .passages import select_sections, tokenize
+    terms = set(tokenize(f"{question} {selection} {rec.get('query', '')}"))
+    excerpt, _ = select_sections(text, terms, ARTICLE_CHARS)
+    return excerpt
+
+
 def _sources_block(rec: dict, fence: Fence, limit: int = 12) -> str:
     out = []
     for s in (rec.get("article_sources") or [])[:limit]:
@@ -86,13 +105,14 @@ async def answer(settings: dict, rid: str, question: str, mode: str = "ask", sel
                    max_calls=eff["tool_calls"])
     fence = Fence()
     system = SYSTEM.format(task=MODES[mode], lang=lang, tools=describe(allowed), max_calls=sess.max_calls) + ("\n" + eff["note"] if eff["note"] else "") + \
+        (("\n" + OPENED_FILE) if rec.get("opened_file") else "") + \
         "\n" + prompts.SAFETY + "\n" + prompts.UNTRUSTED + "\n" + prompts.DATE_NOTE + "\n" + fence.rule()
     thread = (rec.get("thread") or [])[-4:]
     past = "\n".join(f"Q: {t['q'][:300]}\nA: {t['a'][:600]}" for t in thread)
     extra = extra or {}
     calc = (f"\nThe reader's formula: {extra.get('formula', '')}\nAs an expression: {extra.get('expr', '')}\n"
             f"Calculator result: {extra.get('result', '')}\n") if extra.get("result") else ""
-    user = (f"The reader's original search: {rec.get('query', '')}\n\nARTICLE:\n{fence.wrap((rec.get('article') or '')[:9000])}\n\n"
+    user = (f"The reader's original search: {rec.get('query', '')}\n\nARTICLE:\n{fence.wrap(article_text(rec, question, selection))}\n\n"
             f"SOURCES:\n{_sources_block(rec, fence)}\n\n"
             + (f"Earlier follow-ups:\n{fence.wrap(past)}\n\n" if past else "")
             + (f"Selected text:\n{fence.wrap(selection[:3000])}\n\n" if selection else "")

@@ -343,8 +343,11 @@ function sourceActions(s) {
   const lib = s.local ? `<button class="link-btn" data-act="lib-open" data-fid="${s.file_id}">${icon("ext")}${h(t("lib.open"))}</button>
     <button class="link-btn" data-act="lib-reveal" data-fid="${s.file_id}">${icon("folder")}${h(t("lib.reveal"))}</button>` : "";
   const save = s.local ? "" : `<button class="link-btn" data-act="save-source" data-sid="${s.id}" title="${h(t("save.sourceTip"))}">${icon("download")}${h(t("save.source"))}</button>`;
+  // PDFs open in AIRAG's page reader (web PDFs are downloaded first, with the same address checks as reading)
+  const isPdf = /\.pdf($|[?#])/i.test(s.local ? (s.path || s.url || s.title || "") : (s.url || "")) || s.kind === "pdf" || s.source_type === "pdf";
+  const pdf = isPdf ? `<button class="link-btn" data-act="read-pdf" data-sid="${s.id}" title="${h(t("pdf.readTip"))}">${icon("file")}${h(t("pdf.read"))}</button>` : "";
   const notes = `<button class="link-btn" data-act="source-to-notes" data-sid="${s.id}" title="${h(t("tn.descSource"))}">${icon("file")}${h(t("tn.button"))}</button>`;
-  return `<button class="link-btn" data-act="sum-source" data-sid="${s.id}">${icon("sparkle")}${h(t("sum.button"))}</button>${save}${notes}${pinButton(s)}${lib}`;
+  return `${pdf}<button class="link-btn" data-act="sum-source" data-sid="${s.id}">${icon("sparkle")}${h(t("sum.button"))}</button>${save}${notes}${pinButton(s)}${lib}`;
 }
 
 // clicks inside the output area
@@ -418,6 +421,14 @@ $("#runMain").addEventListener("click", e => {
   } else if (act === "pin-source") {
     const s = R.sources[b.dataset.sid] || R.articleSources.find(x => String(x.id) === b.dataset.sid);
     if (s) togglePinSource(s, R.query, b);
+  } else if (act === "read-pdf") {
+    const s = R.sources[b.dataset.sid] || R.articleSources.find(x => String(x.id) === b.dataset.sid);
+    if (!s) return;
+    b.disabled = true;
+    toast(t("pdf.opening"), 3000);
+    api("/api/pdf/read", { method: "POST", body: s.local ? { file_id: +s.file_id } : { url: s.url } })
+      .then(r => { location.hash = "#/view/" + encodeURIComponent(r.id); })
+      .catch(err => toast(err.message, 7000)).finally(() => { b.disabled = false; });
   } else if (act === "save-source") {
     const s = R.sources[b.dataset.sid] || R.articleSources.find(x => String(x.id) === b.dataset.sid);
     if (!s) return;
@@ -512,21 +523,24 @@ function renderArticle(R) {
   const [hero, ...rest] = R.images || [];
   $("#output").innerHTML = `
     <article class="article">
-      <div class="a-kicker"><span class="pill">${R.quick ? icon("bolt") : ""}${h(t(R.quick ? "quick.kicker" : "art.kicker"))}</span><span>${h(t("art.compiled", { n }))}</span></div>
+      ${R.openedFile   // a file opened in AIRAG wasn't written or compiled by it: say what it is
+        ? `<div class="a-kicker"><span class="pill">${icon(R.pdf ? "file" : "doc")}${h(t("open.kicker"))}</span><span>${h(R.openedFile)}</span></div>`
+        : `<div class="a-kicker"><span class="pill">${R.quick ? icon("bolt") : ""}${h(t(R.quick ? "quick.kicker" : "art.kicker"))}</span><span>${h(t("art.compiled", { n }))}</span></div>`}
       <h1 class="a-title" id="aTitle">${h(R.query)}</h1>
       <p class="a-dek" id="aDek"></p>
-      <div class="a-byline"><span class="avatar">A</span><div><div class="by-name">${h(t("art.by"))}</div><div class="muted">${h(fmtDate(R.created, uiLang()))} · ${h(R.model)}<span id="aStats"></span></div></div>
+      <div class="a-byline">${R.openedFile ? `<span class="avatar">${icon("file")}</span><div><div class="by-name">${h(t("open.byline"))}</div><div class="muted">${h(fmtDate(R.created, uiLang()))}<span id="aStats"></span></div></div>`
+        : `<span class="avatar">A</span><div><div class="by-name">${h(t("art.by"))}</div><div class="muted">${h(fmtDate(R.created, uiLang()))} · ${h(R.model)}<span id="aStats"></span></div></div>`}
         <div class="a-actions" id="aActions">${articleActions(R)}</div></div>
       ${hero ? `<figure class="a-hero" data-img><img src="${h(hero.src)}" alt="${h(hero.title)}" referrerpolicy="no-referrer" ${imgOnErr}>
         <figcaption>${h(hero.title)}${hero.title ? " · " : ""}<a href="${h(safeUrl(hero.page_url))}" target="_blank" rel="noopener noreferrer">${h(hero.credit)}</a></figcaption></figure>` : ""}
       <div class="a-meta" id="aMeta"></div>
       <div id="trNoteArt"></div>
       ${R.pdf ? pdfHtml() : ""}
-      <div class="a-body prose ${/^(zh|ja|ko)/.test(uiLang()) ? "" : "dropcap"}" id="aBody"><span class="cursor"></span></div>
+      <div class="a-body prose ${/^(zh|ja|ko)/.test(uiLang()) || R.openedFile ? "" : "dropcap"}" id="aBody"><span class="cursor"></span></div>
       ${rest.length ? `<section class="a-gallery"><h2>${h(t("art.images"))}</h2><div class="gallery-grid">${rest.map(im => `
         <figure data-img><a href="${h(safeUrl(im.page_url || im.src))}" target="_blank" rel="noopener noreferrer"><img src="${h(im.thumb || im.src)}" alt="${h(im.title)}" loading="lazy" referrerpolicy="no-referrer" ${imgOnErr}></a>
         <figcaption>${h(im.title)} - ${h(im.credit)}</figcaption></figure>`).join("")}</div></section>` : ""}
-      <section class="a-sources"><h2>${h(t("art.sources"))}</h2><ol>${R.articleSources.map(sourceEntry).join("")}</ol></section>
+      ${R.openedFile && !n ? "" : `<section class="a-sources"><h2>${h(t(R.openedFile ? "open.links" : "art.sources"))}</h2><ol>${R.articleSources.map(sourceEntry).join("")}</ol></section>`}
       ${R.quick && !R.savedFile ? quickBox() : ""}
       ${R.related?.length ? `<section class="a-related"><h2>${h(t("art.related"))}</h2><div class="chips">${R.related.map(q => `<button class="chip" data-act="search" data-q="${h(q)}">${icon("search")}${h(q)}</button>`).join("")}</div></section>` : ""}
     </article>`;
@@ -703,9 +717,9 @@ function renderArticleSide(R) {
   heads.forEach((x, i) => { if (!x.id) x.id = "sec-" + i; });
   $("#runSide").innerHTML = `<div class="sticky">
     ${heads.length ? `<div class="side-card toc"><div class="side-title">${h(t("art.contents"))}</div><nav>${heads.map(x => `<a href="#" data-to="${h(x.id)}">${h(x.textContent)}</a>`).join("")}</nav></div>` : ""}
-    <div class="side-card"><div class="side-title">${h(t("art.cited"))} <span class="count">${R.articleSources.length}</span></div><div class="src-list">
-      ${R.articleSources.map(s => `<a class="src-row" href="#" data-src="${s.n}" title="${h(s.title)}"><span class="src-n">${s.n}</span><div style="min-width:0"><div class="sr-t">${h(s.title || s.domain)}</div><div class="sr-d">${h(srcDomain(s))}</div></div>${trustBadge(s, true)}</a>`).join("")}
-    </div></div></div>`;
+    ${R.openedFile && !R.articleSources.length ? "" : `<div class="side-card"><div class="side-title">${h(t(R.openedFile ? "open.links" : "art.cited"))} <span class="count">${R.articleSources.length}</span></div><div class="src-list">
+      ${R.articleSources.map(s => `<a class="src-row" href="#" data-src="${s.n}" title="${h(s.title)}"><span class="src-n">${s.n}</span><div style="min-width:0"><div class="sr-t">${h(s.title || s.domain)}</div><div class="sr-d">${h(srcDomain(s))}</div></div>${R.openedFile ? "" : trustBadge(s, true)}</a>`).join("")}
+    </div></div>`}</div>`;
   $$("[data-to]").forEach(a => (a.onclick = e => { e.preventDefault(); document.getElementById(a.dataset.to)?.scrollIntoView({ behavior: "smooth", block: "start" }); }));
   $$("[data-src]", $("#runSide")).forEach(a => (a.onclick = e => { e.preventDefault(); flashSource(a.dataset.src); }));
   if (heads.length) {
@@ -942,7 +956,8 @@ function showRecord(rec) {
   finish(R);
   if (R.pdf && rec.outcome === "article") {        // a PDF opens on its pages; Text is the readable copy
     showPdfText(false);
-    mountPdf(R, { onSelection: pdfSelection, onPointer: pdfPointer });
+    mountPdf(R, { onSelection: pdfSelection, onPointer: pdfPointer,
+      onTextChanged: md => { if (RUN.current === R && md) { R.md = md; renderArticleBody(R, true); } } });
   }
   setSub(R.openedFile ? `${fmtDate(rec.created, uiLang())} · ${t("open.noAI")}`
     : `${fmtDate(rec.created, uiLang())} · ${rec.model} · ${t("run.found", { n: Object.keys(R.sources).length })} · ${rec.elapsed ?? "?"}s`);

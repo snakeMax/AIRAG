@@ -34,6 +34,8 @@ or removing them.
 - `GET /api/history`
 - `DELETE /api/history/{rid}`
 - `GET /api/history/{rid}`
+- `GET /api/history/{rid}/ocr`
+- `POST /api/history/{rid}/ocr`
 - `GET /api/history/{rid}/pdf`
 - `POST /api/history/{rid}/pin`
 - `POST /api/interactive`
@@ -97,6 +99,7 @@ or removing them.
 - `POST /api/open-file`
 - `GET /api/pclink`
 - `POST /api/pclink`
+- `POST /api/pdf/read`
 - `POST /api/pins/source`
 - `DELETE /api/pins/source/{pid}`
 - `GET /api/pins/source/{pid}`
@@ -247,18 +250,21 @@ or removing them.
 - def `browser_available()`
 - def `parse_html(url, final, html, via)`
 - async def `shutdown()`
+- async def `fetch_pdf(url, cfg, max_bytes)`
 
 ### airag/filereaders.py
 - class `Unreadable` ()
 - class `Doc` ()
 - def `decode(raw)`
 - def `md_table(rows, header)`
+- def `sheet_md(grid)`
 - def `links_in(text)`
 - def `supported(name)`
 - def `read(name, data, path)`
 - def `read_path(p, max_bytes)`
 
 ### airag/followup.py
+- def `article_text(rec, question, selection)`
 - async def `answer(settings, rid, question, mode, selection, ui_lang, extra)`
 - async def `calculate(settings, text)`
 - async def `add_to_article(settings, rid, index)`
@@ -453,6 +459,8 @@ or removing them.
 - def `library_clear()`
 - def `library_file(fid)`
 - class `OpenFileReq` ()
+- class `ReadPdfReq` ()
+- async def `read_pdf_in_airag(req)`
 - def `library_open(req)`
 - class `ResearchReq` ()
 - async def `research(req)`
@@ -517,6 +525,9 @@ or removing them.
 - class `PinReq` ()
 - def `history_pin(rid, req)`
 - def `history_pdf(rid)`
+- class `OcrReq` ()
+- def `history_ocr_get(rid)`
+- def `history_ocr_save(rid, req)`
 - def `history_get(rid)`
 - def `history_delete(rid)`
 - def `history_clear()`
@@ -736,6 +747,12 @@ or removing them.
 - def `running()`
 - def `status()`
 - def `autostart()`
+
+### airag/pdfocr.py
+- def `clean(pages)`
+- def `merge_text(md, pages)`
+- def `saved(rid)`
+- def `save(rid, pages)`
 
 ### airag/pinned.py
 - def `listing()`
@@ -962,7 +979,7 @@ or removing them.
 - `notesfolder.js`: notesFolderCard, refreshNotesFolder, refreshNotesVaults
 - `offline.js`: initOffline, isOffline, onOfflineChange, openOfflineDialog, refreshOffline
 - `openfile.js`: initOpenFile, pickFile
-- `pdfview.js`: clearPdfSelection, confirmLink, mountPdf, openPdfLink, pdfHtml, showText
+- `pdfview.js`: clearPdfSelection, confirmLink, mountPdf, openPdfLink, pdfHtml, showPdfPage, showText
 - `pins.js`: PINS, isPinned, loadPins, openPinned, pinButton, pinnedCards, setPinHooks, togglePinSource
 - `quick.js`: openQuickDialog, quickBox
 - `regenerate.js`: openRegenerate, setRegenHooks
@@ -1009,4 +1026,4 @@ or removing them.
 Job limits: {'search': 1, 'quick': 1, 'explainer': 1, 'tool': 2}  
 Tool job kinds: followup, rewrite, image, translate, summary, calc, tags, notes-organize, notes-ask  
 AI tasks: research, quick, followup, rewrite, summary, translate, tags, explainer, vision, notes, misc  
-i18n keys (en): 1419
+i18n keys (en): 1440

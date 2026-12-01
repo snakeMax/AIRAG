@@ -281,10 +281,18 @@ figcaption a { color: var(--text-2); }
 .prose pre code { background: none; padding: 0; }
 .prose hr { border: 0; border-top: 1px solid var(--border); margin: 2em 0; }
 .prose a { text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+/* web links read as links: blue, underlined (a tap asks before opening) */
+.a-body a[href^="http"], .a-body a[href^="mailto"], .rt-answer a[href^="http"], .nt-prose a[href^="http"], .nt-prose a[href^="mailto"] { color: var(--link, #1a5fd0); text-decoration-color: currentColor; }
+:root[data-theme=dark] { --link: #7aa7ff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --link: #7aa7ff; } }
 .table-wrap { overflow-x: auto; margin: 1.3em 0; border: 1px solid var(--border); border-radius: 10px; }
 .prose table { border-collapse: collapse; width: 100%; font-family: var(--ui); font-size: 14px; line-height: 1.45; }
 .prose th, .prose td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
 .prose th { background: var(--surface-2); font-weight: 650; }
+/* wide tables (spreadsheets) scroll sideways instead of squeezing every column to one letter */
+.prose .table-wrap table { display: table; max-width: none; width: max-content; min-width: 100%; }
+.prose th, .prose td { min-width: 4.5em; max-width: 28em; overflow-wrap: break-word; word-break: normal; }
+.prose th { white-space: nowrap; }
 .prose tr:last-child td { border-bottom: 0; }
 .cite { font-family: var(--ui); font-size: 10.5px; font-weight: 700; color: var(--text-2); background: var(--surface-3); border-radius: 4px; padding: 1px 4px; margin-left: 2px;
   cursor: pointer; vertical-align: super; line-height: 1; transition: background .12s; font-style: normal; }
@@ -1317,6 +1325,10 @@ body.notes-mode main { max-width: none; padding: 0; }
 .pdf-stage { position: relative; height: min(82vh, 1100px); background: #e9e9ec; }
 :root[data-theme=dark] .pdf-stage { background: #2a2a2e; }
 .pdf-stage iframe { width: 100%; height: 100%; border: 0; display: block; }
+.pdf-ocr { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--surface-2, var(--surface)); color: var(--text-2); font-size: 13.5px; flex-wrap: wrap; }
+.pdf-ocr[hidden] { display: none; }
+.pdf-ocr #pdfOcrMsg { flex: 1 1 220px; min-width: 0; }
+.pdf-ocr .grow { display: none; }
 .pdf-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; color: var(--text-2); background: inherit; }
 .pdf-loading[hidden] { display: none; }
 .pdf-reader.as-text .pdf-stage, .pdf-reader.as-text .pdf-pg, .pdf-reader.as-text [data-pdf=in], .pdf-reader.as-text [data-pdf=out],
@@ -1340,3 +1352,10 @@ body.pdf-full .pdf-stage { flex: 1; height: auto; }
   .pdf-bar { flex-wrap: nowrap; gap: 4px; }
   .pdf-pg input { width: 44px; }
 }
+.pg-mark { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; color: var(--text-3); font: 600 11.5px/1 var(--sans, system-ui); cursor: pointer; }
+.pg-mark::before, .pg-mark::after { content: ""; flex: 1; border-top: 1px dashed var(--border); }
+.pg-mark span::before { content: "p. "; }
+.pg-mark:hover { color: var(--accent); }
+.pg-cite { border: 0; background: color-mix(in srgb, var(--accent) 12%, transparent); color: inherit; font: inherit; padding: 0 4px; border-radius: 5px; cursor: pointer; text-decoration: underline; text-decoration-style: dotted; }
+.pdf-night[aria-pressed=true] { background: var(--text); color: var(--bg); }
+@media (max-width: 640px) { .pdf-reader .pdf-night { display: none; } }

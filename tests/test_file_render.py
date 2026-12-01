@@ -120,3 +120,13 @@ def test_markdown_renderer_escapes_and_breaks(tmp_path):
     out = subprocess.run(["node", str(script)], capture_output=True, text=True, timeout=30).stdout
     assert "<td>x | y</td><td>z</td>" in out
     assert "one<br>two *three* C:\\Users" in out
+
+
+def test_sheet_title_rows_and_empty_columns():
+    from airag.filereaders import sheet_md
+    grid = [["Price list 2026", "", "", ""], ["", "", "", ""], ["Item", "", "Price", "Qty"], ["Tea", "", "3", "1"], ["Cake", None, "5", "2"]]
+    md = sheet_md(grid)
+    assert md.startswith("**Price list 2026**")
+    lines = [l for l in md.splitlines() if l.startswith("|")]
+    assert lines[0].count("|") == 4 and "Item" in lines[0] and "Price" in lines[0]   # the empty column is gone
+    assert sheet_md([]) == "" and sheet_md([["", ""]]) == ""

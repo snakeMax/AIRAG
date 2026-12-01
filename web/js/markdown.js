@@ -49,7 +49,7 @@ const indent = l => l.match(/^\s*/)[0].replace(/\t/g, "  ").length;
 const isTableRow = l => /^\s*\|.*\|\s*$/.test(l);
 const isTableSep = l => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
 const isHr = l => /^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/.test(l);
-const startsBlock = (l, next) => /^\s*```/.test(l) || /^#{1,6}\s/.test(l) || /^\s*>/.test(l) || isItem(l) || isHr(l) ||
+const startsBlock = (l, next) => /^\s*```/.test(l) || /^\s*<!--page:\d+-->\s*$/.test(l) || /^#{1,6}\s/.test(l) || /^\s*>/.test(l) || isItem(l) || isHr(l) ||
   (isTableRow(l) && next !== undefined && isTableSep(next));
 
 function dedent(lines) {
@@ -64,6 +64,12 @@ export function render(md) {
   while (i < lines.length) {
     const l = lines[i];
     let m;
+    // a page boundary in text read from a PDF (<!--page:N-->, invisible in other Markdown readers)
+    if ((m = l.match(/^\s*<!--page:(\d{1,5})-->\s*$/))) {
+      out.push(`<div class="pg-mark" data-page="${m[1]}" role="separator"><span>${m[1]}</span></div>`);
+      i++;
+      continue;
+    }
     if (/^\s*```/.test(l)) {
       const buf = [];
       i++;

@@ -60,7 +60,10 @@ body.dark{--bg:#2a2a2e;color:#ddd}
 .textLayer br::selection{background:transparent}
 .textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:0;cursor:default;user-select:none}
 .textLayer.selecting .endOfContent{top:0}
+.textLayer span.ocrw{position:absolute;transform-origin:0 0;line-height:1;white-space:pre;color:transparent;font-family:sans-serif}
 .textLayer span.autolink{position:static;transform:none;font-size:inherit;color:transparent;border-bottom:1.5px solid #1a5fd0;background:rgba(26,95,208,.08);cursor:pointer}
+body.invert .pg{background:#111}
+body.invert .pg canvas{filter:invert(1) hue-rotate(180deg)}
 ::highlight(find){background:rgba(255,200,0,.55)}
 ::highlight(findcur){background:rgba(255,120,0,.75)}
 .msg{padding:40px 20px;text-align:center;color:#888}
@@ -87,6 +90,10 @@ addEventListener("message", async e => {
     else if (m.type === "goto") goto(m.page, m.top);
     else if (m.type === "find") doFind(m.q, m.dir);
     else if (m.type === "theme") document.body.classList.toggle("dark", !!m.dark);
+    else if (m.type === "invert") document.body.classList.toggle("invert", !!m.on);
+    else if (m.type === "ocrStart") ocrRun(m);
+    else if (m.type === "ocrStop") { if (ocrJob) ocrJob.stop = true; }
+    else if (m.type === "ocrSaved") { for (const [n, w] of Object.entries(m.pages || {})) ocrWords[n] = w; pages.forEach(p => { if (ocrWords[p.n] && p.rendered) addOcrLayer(p); }); }
     else if (m.type === "clearSel") getSelection()?.removeAllRanges();
     else if (m.type === "selectAll") selectAll();
   } catch (err) { post({ type: "error", message: String(err && err.message || err).slice(0, 300) }); }
@@ -94,6 +101,7 @@ addEventListener("message", async e => {
 
 async function init(m) {
   document.body.classList.toggle("dark", !!m.dark);
+  document.body.classList.toggle("invert", !!m.invert);
   lib = await import(URL.createObjectURL(new Blob([m.lib], { type: "text/javascript" })));
   lib.GlobalWorkerOptions.workerPort = new Worker(URL.createObjectURL(new Blob([m.worker], { type: "text/javascript" })));
   const task = lib.getDocument({
@@ -121,6 +129,7 @@ async function init(m) {
   addEventListener("resize", () => { if (fitMode) { scale = fitScale({ width: pages[0].w, height: pages[0].h }); relayout(); } });
   wireInput();
   post({ type: "ready", pages: doc.numPages, scale });
+  scannedCheck();
   outline();
   if (m.page > 1) goto(m.page);
 }
@@ -216,6 +225,7 @@ async function render(p) {
     const layer = new lib.TextLayer({ textContentSource: tc, container: tl, viewport: v });
     await layer.render();
     tl.style.width = Math.floor(v.width) + "px"; tl.style.height = Math.floor(v.height) + "px";
+    if (!tc.items.some(i => i.str.trim()) && ocrWords[p.n]) addOcrLayer(p, v, tl);
     await links(p, v, tl);
     p.rendered = scale;
     if (find && find.q) markFind(p);
@@ -344,7 +354,8 @@ function sendSel(hit) {
     else { URL_RE.lastIndex = 0; const m = URL_RE.exec(text); if (m && m[0].length >= text.length - 2) link = { url: m[0].startsWith("http") ? m[0] : "https://" + m[0] }; }
   }
   lastSel = text;
-  post({ type: "selection", text, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
+  const pgEl = sel.getRangeAt(0).startContainer.parentElement?.closest(".pg");
+  post({ type: "selection", page: pgEl ? +pgEl.dataset.n : 0, text, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
          link: link ? (link.url ? { url: link.url } : { page: link.page }) : null });
 }
 
@@ -482,11 +493,121 @@ function markFind(p) {
   CSS.highlights.set("find", all);
   if (cur.size) { CSS.highlights.set("findcur", cur); const r = [...cur][0].getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight - 40) scrollBy({ top: r.top - innerHeight / 3 }); }
 }
+// ---------------------------------------------------------------- reading scanned pages (OCR, on this device)
+// Tesseract runs in a worker inside this sandbox. Its engine and the language data come from AIRAG (no
+// network): the worker gets them through a small prelude that answers its fetches from memory.
+const ocrWords = {};          // page -> [[text, x, y, w, h], ...] in PDF units (scale 1)
+let ocrJob = null, ocrTess = null;
+
+async function scannedCheck() {
+  let empty = 0;
+  const look = Math.min(pages.length, 6);
+  for (let n = 1; n <= look; n++) if ((await textOf(n)).replace(/\\s+/g, "").length < 20) empty++;
+  if (empty) post({ type: "scanned", sample: look, empty });
+}
+
+async function ocrEngine(m) {
+  if (ocrTess) return ocrTess;
+  await new Promise((ok, fail) => {
+    const sc = document.createElement("script");
+    sc.src = URL.createObjectURL(new Blob([m.main], { type: "text/javascript" }));
+    sc.onload = ok; sc.onerror = () => fail(new Error("OCR engine didn't load"));
+    document.head.appendChild(sc);
+  });
+  const prelude = "self.__LANGS={};addEventListener('message',function(e){if(e.data&&e.data.__langs){self.__LANGS=e.data.__langs;e.stopImmediatePropagation();}});" +
+    "self.fetch=async function(u){var n=String(u).split('/').pop();if(self.__LANGS[n])return new Response(self.__LANGS[n]);throw new TypeError('no network');};" +
+    "var __imp=self.importScripts;self.importScripts=function(){var a=[].slice.call(arguments);if(a.every(function(x){return /tesseract-core/.test(String(x));}))return;return __imp.apply(self,a);};\\n";
+  const workerUrl = URL.createObjectURL(new Blob([prelude, m.core, "\\n", m.worker], { type: "text/javascript" }));
+  const Real = window.Worker;
+  window.Worker = function (url, opts) { const w = new Real(url, opts); w.postMessage({ __langs: m.langs }); return w; };
+  try {
+    ocrTess = await Tesseract.createWorker(m.codes, 1, { workerPath: workerUrl, workerBlobURL: false, corePath: "https://airag.invalid/core/tesseract-core-simd-lstm.wasm.js",
+      langPath: "https://airag.invalid/lang", gzip: true, cacheMethod: "none", logger: () => {} });
+  } finally { window.Worker = Real; }
+  return ocrTess;
+}
+
+async function ocrRun(m) {
+  if (ocrJob) return;
+  ocrJob = { stop: false };
+  try {
+    const todo = [];
+    for (let n = 1; n <= pages.length; n++) if ((await textOf(n)).replace(/\\s+/g, "").length < 20 && !ocrWords[n]) todo.push(n);
+    post({ type: "ocrProgress", done: 0, total: todo.length });
+    if (!todo.length) { post({ type: "ocrDone", count: 0 }); return; }
+    const eng = await ocrEngine(m);
+    let done = 0;
+    for (const n of todo) {
+      if (ocrJob.stop) break;
+      const p = pages[n - 1];
+      const pg = p.page || (p.page = await doc.getPage(n));
+      const k = 2.2;                                     // about 160 dpi: good for text, light on memory
+      const v = pg.getViewport({ scale: k });
+      const c = document.createElement("canvas");
+      c.width = Math.floor(v.width); c.height = Math.floor(v.height);
+      await pg.render({ canvasContext: c.getContext("2d"), canvas: c, viewport: v }).promise;
+      const r = await eng.recognize(c, {}, { text: true, blocks: true });
+      const words = [];
+      for (const b of r.data.blocks || []) for (const para of b.paragraphs || []) for (const line of para.lines || [])
+        for (const w of line.words || []) if (w.text && w.text.trim() && (w.confidence ?? 100) > 30)
+          words.push([w.text, +(w.bbox.x0 / k).toFixed(1), +(w.bbox.y0 / k).toFixed(1), +((w.bbox.x1 - w.bbox.x0) / k).toFixed(1), +((w.bbox.y1 - w.bbox.y0) / k).toFixed(1)]);
+      c.width = c.height = 0;
+      ocrWords[n] = words;
+      texts[n] = (r.data.text || "").trim();
+      if (p.rendered) addOcrLayer(p);
+      done++;
+      post({ type: "ocrPage", n, text: texts[n].slice(0, 200000), words: words.slice(0, 20000) });
+      post({ type: "ocrProgress", done, total: todo.length });
+    }
+    post({ type: "ocrDone", count: done, stopped: ocrJob.stop });
+  } catch (err) {
+    post({ type: "ocrError", message: String(err && err.message || err).slice(0, 300) });
+  } finally { ocrJob = null; }
+}
+
+// recognized words as an invisible, selectable text layer over the page (like the PDF's own text)
+function addOcrLayer(p, v, tl) {
+  tl = tl || p.div.querySelector(".textLayer");
+  if (!tl || tl.dataset.ocr) return;
+  tl.dataset.ocr = "1";
+  const frag = document.createDocumentFragment();
+  for (const [text, x, y, w, h] of ocrWords[p.n] || []) {
+    const sp = document.createElement("span");
+    sp.className = "ocrw";
+    sp.textContent = text + " ";
+    sp.style.cssText = "left:" + x * scale + "px;top:" + y * scale + "px;font-size:" + Math.max(4, h * scale * 0.92) + "px;--w:" + w * scale + "px";
+    frag.appendChild(sp);
+  }
+  tl.appendChild(frag);
+  for (const sp of tl.querySelectorAll(".ocrw")) {
+    const want = parseFloat(sp.style.getPropertyValue("--w")), have = sp.getBoundingClientRect().width || 1;
+    sp.style.transform = "scaleX(" + Math.min(4, Math.max(0.2, want / have)) + ")";
+  }
+}
 post({ type: "boot" });
 </script></body></html>`;
 
 // ---------------------------------------------------------------- the reader in the article view
+const night = () => { try { return localStorage.getItem("airag.pdfNight") === "1"; } catch { return false; } };
 const S = { frame: null, page: 1, pages: 0, outline: [], R: null, onSel: null };
+
+// the last page read in each PDF (the 100 most recent; a few bytes each, in this browser only)
+const POS = "airag.pdfPos";
+const lastPage = id => { try { return +(JSON.parse(localStorage.getItem(POS) || "{}")[id]) || 1; } catch { return 1; } };
+let posTimer = 0;
+function rememberPage(id, page) {
+  clearTimeout(posTimer);
+  posTimer = setTimeout(() => {
+    try {
+      const all = JSON.parse(localStorage.getItem(POS) || "{}");
+      delete all[id];
+      if (page > 1) all[id] = page;
+      const keys = Object.keys(all);
+      keys.slice(0, Math.max(0, keys.length - 100)).forEach(k => delete all[k]);
+      localStorage.setItem(POS, JSON.stringify(all));
+    } catch { /* storage off or full */ }
+  }, 800);
+}
 
 export function pdfHtml() {
   return `<div class="pdf-reader" id="pdfReader">
@@ -499,6 +620,7 @@ export function pdfHtml() {
       <button type="button" class="icon-btn sm" data-pdf="out" title="${h(t("pdf.zoomOut"))}" aria-label="${h(t("pdf.zoomOut"))}">−</button>
       <button type="button" class="btn sm ghost pdf-zoom" data-pdf="fit" title="${h(t("pdf.fitTip"))}"><span id="pdfZoom">100%</span></button>
       <button type="button" class="icon-btn sm" data-pdf="in" title="${h(t("pdf.zoomIn"))}" aria-label="${h(t("pdf.zoomIn"))}">+</button>
+      <button type="button" class="icon-btn sm pdf-night" data-pdf="night" title="${h(t("pdf.night"))}" aria-label="${h(t("pdf.night"))}" aria-pressed="${night()}">${icon("moon")}</button>
       <button type="button" class="icon-btn sm" data-pdf="full" title="${h(t("pdf.full"))}" aria-label="${h(t("pdf.full"))}">${icon("expand")}</button>
     </div>
     <form class="pdf-find" id="pdfFind" hidden><input class="input" id="pdfFindQ" placeholder="${h(t("pdf.findPh"))}" autocomplete="off">
@@ -507,15 +629,17 @@ export function pdfHtml() {
       <button type="submit" class="icon-btn sm" aria-label="${h(t("pdf.next"))}">${icon("chevDown")}</button>
       <button type="button" class="icon-btn sm" data-pdf="findx" aria-label="${h(t("common.close"))}">${icon("x")}</button></form>
     <div class="pdf-stage"><iframe id="pdfFrame" title="${h(t("pdf.frame"))}" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+      <div class="pdf-ocr" id="pdfOcr" hidden><span id="pdfOcrMsg"></span><span class="grow"></span>
+        <button type="button" class="btn sm primary" data-pdf="ocr">${icon("sparkle")}<span id="pdfOcrBtn">${h(t("pdf.ocrStart"))}</span></button></div>
       <p class="pdf-loading" id="pdfLoading"><span class="spinner sm"></span>${h(t("pdf.loading"))}</p></div>
   </div>`;
 }
 
 /** Mounts the reader for a record opened from a PDF. onSelection(text, rect, link) shows AIRAG's selection menu. */
-export async function mountPdf(R, { onSelection, onPointer } = {}) {
+export async function mountPdf(R, { onSelection, onPointer, onTextChanged } = {}) {
   const box = $("#pdfReader");
   if (!box) return;
-  S.R = R; S.onSel = onSelection; S.page = 1; S.outline = [];
+  S.R = R; S.onSel = onSelection; S.page = 1; S.outline = []; S.onText = onTextChanged; S.ocr = { pages: {}, running: false };
   const frame = $("#pdfFrame");
   S.frame = frame;
   let bytes;
@@ -531,6 +655,7 @@ export async function mountPdf(R, { onSelection, onPointer } = {}) {
     return;
   }
   box.addEventListener("click", onBar);
+  $("#aBody")?.addEventListener("click", e => { const m = e.target.closest(".pg-mark"); if (m) showPdfPage(+m.dataset.page); });
   $("#pdfPage").addEventListener("change", e => send({ type: "goto", page: +e.target.value }));
   $("#pdfFind").onsubmit = e => { e.preventDefault(); send({ type: "find", q: $("#pdfFindQ").value, dir: "next" }); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("pdf-full")) toggleFull(false); });
@@ -544,7 +669,7 @@ async function onMessage(e, ctx) {
   if (typeof m.type !== "string") return;
   if (m.type === "boot") {
     const buf = ctx.bytes.slice(0);
-    send({ type: "init", lib: ctx.lib, worker: ctx.worker, data: buf, dark: document.documentElement.dataset.theme === "dark" || matchMedia("(prefers-color-scheme: dark)").matches && document.documentElement.dataset.theme !== "light" }, [buf]);
+    send({ type: "init", lib: ctx.lib, worker: ctx.worker, data: buf, page: lastPage(S.R.id), invert: night(), dark: document.documentElement.dataset.theme === "dark" || matchMedia("(prefers-color-scheme: dark)").matches && document.documentElement.dataset.theme !== "light" }, [buf]);
   } else if (m.type === "need") {
     const dir = DATA_DIRS[m.kind], name = String(m.filename || "");
     let bytes = null;
@@ -561,6 +686,7 @@ async function onMessage(e, ctx) {
     setZoom(m.scale);
   } else if (m.type === "page") {
     S.page = m.page | 0;
+    rememberPage(S.R.id, S.page);
     if (document.activeElement !== $("#pdfPage")) $("#pdfPage").value = S.page;
   } else if (m.type === "scale") setZoom(m.scale);
   else if (m.type === "outline") {
@@ -579,8 +705,30 @@ async function onMessage(e, ctx) {
     let link = null;
     if (m.link?.url) { const u = safeWebUrl(String(m.link.url).slice(0, 2000)); if (u) link = { url: u }; }
     else if (m.link?.page) link = { page: m.link.page | 0 };
-    S.onSel?.(text, rect, link);
+    S.onSel?.(text, rect, link, Math.max(0, m.page | 0));
   } else if (m.type === "pointer") ctx.onPointer?.();
+  else if (m.type === "scanned") {                     // pages without a text layer: offer to read them here
+    const saved = await fetch(`/api/history/${encodeURIComponent(S.R.id)}/ocr`).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (saved?.pages && Object.keys(saved.pages).length) send({ type: "ocrSaved", pages: saved.pages });
+    else { $("#pdfOcr").hidden = false; $("#pdfOcrMsg").textContent = t("pdf.ocrOffer"); }
+  } else if (m.type === "ocrProgress") {
+    $("#pdfOcrMsg").textContent = t("pdf.ocrProgress", { d: m.done | 0, n: m.total | 0 });
+  } else if (m.type === "ocrPage") {
+    const n = m.n | 0;
+    if (n > 0 && n <= S.pages) S.ocr.pages[n] = { text: String(m.text || "").slice(0, 200000), words: Array.isArray(m.words) ? m.words.slice(0, 20000) : [] };
+  } else if (m.type === "ocrDone" || m.type === "ocrError") {
+    S.ocr.running = false;
+    $("#pdfOcrBtn").textContent = t("pdf.ocrStart");
+    if (m.type === "ocrError") { $("#pdfOcrMsg").textContent = t("pdf.ocrFailed", { msg: String(m.message || "") }); return; }
+    const n = Object.keys(S.ocr.pages).length;
+    if (!n) { $("#pdfOcr").hidden = true; return; }
+    try {
+      const r = await api(`/api/history/${encodeURIComponent(S.R.id)}/ocr`, { method: "POST", body: { pages: S.ocr.pages } });
+      $("#pdfOcrMsg").textContent = t(m.stopped ? "pdf.ocrStopped" : "pdf.ocrDone", { n });
+      if (!m.stopped) setTimeout(() => { $("#pdfOcr").hidden = true; }, 6000);
+      S.onText?.(r.article);
+    } catch (e) { $("#pdfOcrMsg").textContent = t("pdf.ocrFailed", { msg: e.message }); }
+  }
   else if (m.type === "password") askPassword(m.retry);
   else if (m.type === "error") { console.warn("PDF:", String(m.message || "").slice(0, 300)); if (!S.pages) { $("#pdfLoading").textContent = t("pdf.cantShow"); showText(true); } }
 }
@@ -599,6 +747,32 @@ function onBar(e) {
   else if (k === "prev") send({ type: "find", q: $("#pdfFindQ").value, dir: "prev" });
   else if (k === "contents") contents();
   else if (k === "full") toggleFull();
+  else if (k === "ocr") ocrToggle();
+  else if (k === "night") {                           // dark pages: the drawn pages inverted (an option, off by default)
+    const on = !night();
+    try { localStorage.setItem("airag.pdfNight", on ? "1" : ""); } catch { /* storage off */ }
+    b.setAttribute("aria-pressed", String(on));
+    send({ type: "invert", on });
+  }
+}
+
+// text recognition runs in the frame, on this device: nothing is sent anywhere
+async function ocrToggle() {
+  if (S.ocr.running) { send({ type: "ocrStop" }); $("#pdfOcrMsg").textContent = t("pdf.ocrStopping"); return; }
+  S.ocr.running = true;
+  $("#pdfOcrBtn").textContent = t("pdf.ocrStop");
+  $("#pdfOcrMsg").textContent = t("pdf.ocrLoading");
+  try {
+    const B = "/static/vendor/tesseract/";
+    const get = (f, bin) => fetch(B + f).then(r => { if (!r.ok) throw new Error(f); return bin ? r.arrayBuffer() : r.text(); });
+    const [main, worker, core, eng, nor] = await Promise.all([get("tesseract.min.js"), get("worker.min.js"), get("tesseract-core-simd-lstm.wasm.js"),
+      get("eng.traineddata.gz", true), get("nor.traineddata.gz", true)]);
+    send({ type: "ocrStart", main, worker, core, codes: ["eng", "nor"], langs: { "eng.traineddata.gz": eng, "nor.traineddata.gz": nor } });
+  } catch (e) {
+    S.ocr.running = false;
+    $("#pdfOcrBtn").textContent = t("pdf.ocrStart");
+    $("#pdfOcrMsg").textContent = t("pdf.ocrFailed", { msg: e.message });
+  }
 }
 
 function openFind() { $("#pdfFind").hidden = false; $("#pdfFindQ").focus(); $("#pdfFindQ").select(); }
@@ -658,6 +832,14 @@ export function openPdfLink(link) {
   else if (link.url) confirmLink(link.url);
 }
 export const clearPdfSelection = () => send({ type: "clearSel" });
+
+/** Show page n in the reader (from a "(p. 12)" in an answer, or a page mark in the Text view). */
+export function showPdfPage(n) {
+  if (!$("#pdfReader") || !(n > 0)) return;
+  showText(false);
+  $("#pdfReader").scrollIntoView({ block: "start", behavior: "smooth" });
+  send({ type: "goto", page: n });
+}
 
 function askPassword(retry) {
   const d = dialogEl("pdfPw");

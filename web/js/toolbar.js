@@ -4,7 +4,7 @@
 //  - phone: a round menu button (three lines that turn upright when open) opening a sheet
 //  - selecting text shows a small popup with actions for that text
 //  - answers stream into a thread panel beside the article (a bottom sheet on phones)
-import { openPdfLink } from "./pdfview.js";
+import { confirmLink, openPdfLink, showPdfPage } from "./pdfview.js";
 import { addToNotes } from "./tonotes.js";
 import { registerSnap } from "./snap.js";
 import { $, $$, h, icon, api, apiStream, toast, stripThink } from "./util.js";
@@ -72,6 +72,71 @@ export function initToolbar(x) {
   });
   addEventListener("resize", layout);
   hookImages();
+  hookLinks();
+}
+
+// ---------------------------------------------------------------- links in articles, answers and notes
+// The same as in the PDF reader: a click asks before opening (full address shown); press and hold selects the
+// link's text instead; with a link's text selected the menu has "Open link"; tapping selected text opens the menu.
+const LINK_AREAS = "#aBody, #aDek, .rt-answer, .nt-prose";
+const webLink = a => a && /^(https?:|mailto:)/i.test(a.getAttribute("href") || "") ? a.href : "";
+
+function selectionHas(x, y) {
+  const sel = getSelection();
+  if (!sel || sel.isCollapsed) return false;
+  for (const r of sel.getRangeAt(0).getClientRects()) if (x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2) return true;
+  return false;
+}
+
+function hookLinks() {
+  let hold = 0, held = false, start = null;
+  document.addEventListener("pointerdown", e => {
+    held = false;
+    start = { x: e.clientX, y: e.clientY };
+    const a = e.target.closest?.("a[href]");
+    clearTimeout(hold);
+    if (!a || !a.closest(LINK_AREAS) || !webLink(a) || selectionHas(e.clientX, e.clientY)) return;
+    hold = setTimeout(() => {                       // press and hold: select the whole link
+      held = true;
+      const r = document.createRange();
+      r.selectNodeContents(a);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    }, 480);
+  });
+  document.addEventListener("pointermove", e => { if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) clearTimeout(hold); });
+  document.addEventListener("pointerup", () => clearTimeout(hold));
+  // tapping selected text keeps the selection and shows its menu
+  document.addEventListener("mousedown", e => {
+    if (e.button === 0 && e.target.closest?.(LINK_AREAS) && selectionHas(e.clientX, e.clientY)) {
+      e.preventDefault();
+      onSelection();
+    }
+  });
+  document.addEventListener("contextmenu", e => { const a = e.target.closest?.("a[href]"); if (a && a.closest(LINK_AREAS) && (held || matchMedia("(pointer: coarse)").matches)) e.preventDefault(); });
+  document.addEventListener("click", e => {
+    const a = e.target.closest?.("a[href]");
+    if (!a || !a.closest(LINK_AREAS)) return;
+    const url = webLink(a);
+    if (!url) return;
+    e.preventDefault();
+    if (held) { held = false; return; }
+    if (selectionHas(e.clientX, e.clientY)) return;        // the selection's menu, not the link
+    confirmLink(url);
+  }, true);
+}
+
+// is the selection just one link's text? then the menu offers "Open link"
+function selectedLink(sel) {
+  const r = sel.getRangeAt(0);
+  const a1 = (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement)?.closest("a[href]");
+  const a2 = (r.endContainer.nodeType === 1 ? r.endContainer : r.endContainer.parentElement)?.closest("a[href]");
+  let a = a1 && a1 === a2 ? a1 : null;
+  if (!a) {                                       // the whole <a> selected: the range sits around it
+    const inside = r.cloneContents().querySelectorAll?.("a[href]");
+    if (inside?.length === 1 && inside[0].textContent.trim() === sel.toString().trim()) a = [...r.commonAncestorContainer.querySelectorAll?.("a[href]") || []].find(x => x.textContent.trim() === inside[0].textContent.trim());
+  }
+  const url = webLink(a);
+  return url ? { url } : null;
 }
 
 const tool = (k, ic) => `<button type="button" class="rt-tool" data-rt="${k}" title="${h(t("rt." + k + "Tip"))}">${icon(ic)}<span>${h(t("rt." + k))}</span></button>`;
@@ -163,7 +228,20 @@ function onDockClick(e) {
 
 // ---------------------------------------------------------------- selection popup
 let selTimer = 0;
+// a highlight into a notes vault, quoted, with where it came from (file and page for PDFs)
+function quoteToNotes(text) {
+  const R = S.R;
+  if (!R) return;
+  const page = R.pdf && S.selPage ? S.selPage : 0;
+  const from = R.openedFile || R.query;
+  const where = page ? t("tn.fromPage", { f: from, p: page }) : from;
+  const quote = text.split(/\n+/).map(l => "> " + l).join("\n");
+  addToNotes({ kind: "quote", title: text.replace(/\s+/g, " ").slice(0, 60), query: R.query,
+    text: `${quote}\n\n— ${where}\n` });
+}
+
 function onSelection() {
+  S.selPage = 0;
   clearTimeout(selTimer);
   selTimer = setTimeout(() => {
     const sel = getSelection();
@@ -175,7 +253,7 @@ function onSelection() {
     if (text.length < 2) return;
     const range = sel.getRangeAt(0);
     if (!inCalc) setCtx(text, range);
-    showSel(range.getBoundingClientRect(), text, !!inCalc);
+    showSel(range.getBoundingClientRect(), text, !!inCalc, inCalc ? null : selectedLink(sel));
   }, 180);
 }
 
@@ -187,9 +265,10 @@ const looksLikeMath = s => /[0-9a-z]\s*[=+\-*/^×÷²³√]\s*[0-9a-z(]/i.test(s
 // ---------------------------------------------------------------- selections in the PDF reader
 // The PDF pages run in a sandboxed frame, so its selections arrive here as text + position (+ the link when the
 // selection is just a link's text, which adds "Open link" to the menu).
-export function pdfSelection(text, rect, link) {
+export function pdfSelection(text, rect, link, page = 0) {
   if (!text || !rect) { hideSel(); return; }
   setCtx(text, null);
+  S.selPage = page;
   showSel(rect, text, false, link);
 }
 export function pdfPointer() { /* a tap in the pages: the frame reports the new selection (or none) itself */ }
@@ -213,6 +292,7 @@ function showSel(rect, text, inCalc, link = null) {
       + (elaborate ? `<button type="button" data-sel="elaborate">${icon("sparkle")}<span><em>${h(t("rt.elaborate"))}</em></span></button>`
         : math ? btn("calc", "calc", t("rt.calc")) : "")
       + btn("copycite", "quote", t(short ? "rt.copyShort" : "rt.copyCite"))
+      + btn("tonotes", "file", t(short ? "tn.quoteShort" : "tn.quote"))
       + `<span class="rt-sel-mic"></span>`;
     const voice = micButton(document.createElement("input"), said => { if (said.trim()) ask("voice", said, S.selText); });
     if (voice) {
@@ -239,6 +319,7 @@ function showSel(rect, text, inCalc, link = null) {
     else if (k === "elaborate") elaborate();
     else if (k === "copycite") copyWithSource(text);
     else if (k === "openlink") openPdfLink(S.selLink);
+    else if (k === "tonotes") quoteToNotes(text);
     hideSel();
   };
 }
@@ -320,6 +401,30 @@ function fill(el, md) {
   const urls = (S.R?.articleSources || []).map(s => s.url);
   allowLinks(urls);
   try { el.innerHTML = render(stripThink(md || "")); } finally { allowLinks(null); }
+  if (S.R?.pdf) pageLinks(el);
+}
+
+// answers about a PDF cite pages as (p. 12): those become buttons that show that page
+function pageLinks(el) {
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (/\bpp?\.\s?\d/.test(n.data) && !n.parentElement.closest("a, code, button")) nodes.push(n);
+  for (const n of nodes) {
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    n.data.replace(/\b(pp?\.)\s?(\d{1,5})(?:\s?[–-]\s?(\d{1,5}))?/g, (m, p, a, b, at) => {
+      frag.append(n.data.slice(last, at));
+      const btn = Object.assign(document.createElement("button"), { type: "button", className: "pg-cite", textContent: m });
+      btn.dataset.page = a;
+      btn.title = t("pdf.showPage", { n: a });
+      btn.onclick = () => showPdfPage(+a);
+      frag.append(btn);
+      last = at + m.length;
+      return m;
+    });
+    frag.append(n.data.slice(last));
+    n.replaceWith(frag);
+  }
 }
 
 function wireEntries() {

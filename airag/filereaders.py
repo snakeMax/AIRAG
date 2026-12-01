@@ -93,6 +93,29 @@ def md_table(rows: List[List], header: Optional[List] = None) -> str:
     return "\n".join(out)
 
 
+def sheet_md(grid: List[List[str]]) -> str:
+    """A spreadsheet grid as Markdown: title lines above the table (rows with one filled cell before the real
+    header, like "Price list valid from 1 Dec"), columns that are empty everywhere left out, then the table."""
+    grid = [[("" if c is None else str(c)) for c in r] for r in grid]
+    grid = [r for r in grid if any(c.strip() for c in r)]
+    if not grid:
+        return ""
+    width = max(len(r) for r in grid)
+    grid = [r + [""] * (width - len(r)) for r in grid]
+    keep = [k for k in range(width) if any(r[k].strip() for r in grid)]
+    grid = [[r[k] for k in keep] for r in grid]
+    titles = []
+    while len(grid) > 1 and len(titles) < 6 and len(keep) >= 3 and sum(1 for c in grid[0] if c.strip()) == 1:
+        titles.append(next(c for c in grid[0] if c.strip()).strip())
+        grid = grid[1:]
+    # a title row left a column (e.g. A, where the title was) empty in the table itself: drop it too
+    cols = [k for k in range(len(grid[0])) if any(r[k].strip() for r in grid)]
+    grid = [[r[k] for k in cols] for r in grid]
+    out = "\n\n".join(f"**{_cell(t)}**" for t in titles)
+    table = md_table(grid)
+    return (out + "\n\n" + table if out and table else out or table)
+
+
 def links_in(text: str) -> List[str]:
     seen, out = set(), []
     for m in _URL.finditer(text):
@@ -496,7 +519,7 @@ def _read_xlsx(data: bytes, name: str) -> Doc:
                 grid = [[rows[r].get(k, "") for k in range(first_col, width)] for r in sorted(rows)]
             else:
                 grid = []
-            table = md_table(grid)
+            table = sheet_md(grid)
             if table:
                 parts.append(f"## {sname}\n\n{table}" + (f"\n\n*Only the first {MAX_ROWS} rows are shown.*" if truncated else ""))
                 n += 1
@@ -571,7 +594,7 @@ def _read_odf(data: bytes, name: str) -> Doc:
         parts, n = [], 0
         for m in re.finditer(r'<table:table\b([^>]*)>(.*?)</table:table>', xml, re.S):
             tname = html.unescape((re.search(r'table:name="([^"]*)"', m.group(1)) or [None, "Sheet"])[1])
-            t = md_table(_odf_grid(m.group(2)))
+            t = sheet_md(_odf_grid(m.group(2)))
             if t:
                 parts.append(f"## {tname}\n\n{t}")
                 n += 1
@@ -662,6 +685,8 @@ def _read_pdf(data: bytes, name: str) -> Doc:
             elif columns > 3:                     # two-column prose: plain text, then the tables
                 t = plain + "\n\n" + "\n\n".join(found)
             tables += len(found)
+            if len(reader.pages) > 1:            # page boundaries, so answers can cite pages (hidden in Markdown)
+                t = f"<!--page:{len(pages) + 1}-->\n\n" + t
             pages.append(t)
         text = "\n\n".join(pages)
     except Exception:

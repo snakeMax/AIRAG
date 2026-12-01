@@ -178,3 +178,4 @@ Articles and summaries are written by AI from web pages and your own files. They
 [MIT](LICENSE) © snakeMax
 
 Includes [PDF.js](https://github.com/mozilla/pdf.js) by Mozilla (Apache License 2.0, see `web/vendor/pdfjs/LICENSE`) for showing PDF pages.
+Includes [Tesseract.js](https://github.com/naptha/tesseract.js) and [Tesseract OCR](https://github.com/tesseract-ocr/tesseract) with English and Norwegian language data (Apache License 2.0, see `web/vendor/tesseract/`) for reading scanned PDF pages on your device.

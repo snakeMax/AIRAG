@@ -1024,6 +1024,40 @@ class OpenFileReq(BaseModel):
     reveal: bool = False
 
 
+class ReadPdfReq(BaseModel):
+    file_id: Optional[int] = None
+    url: Optional[str] = None
+
+
+@app.post("/api/pdf/read")
+async def read_pdf_in_airag(req: ReadPdfReq):
+    """Open a PDF source in AIRAG's page reader: a PDF in My library (by its library id) or one on the web."""
+    from . import openfile, fetch
+    try:
+        if req.file_id is not None:
+            p = _library_file(req.file_id)
+            if p.suffix.lower() != ".pdf":
+                raise HTTPException(400, "That file isn't a PDF.")
+            if p.stat().st_size > openfile.MAX_BYTES:
+                raise HTTPException(400, "The file is too big to open (over 20 MB).")
+            name, data = p.name, await asyncio.to_thread(p.read_bytes)
+        elif req.url:
+            data = await fetch.fetch_pdf(req.url.strip(), config.load().get("fetch", {}), openfile.MAX_BYTES)
+            from urllib.parse import urlparse, unquote
+            name = unquote(urlparse(req.url).path.rsplit("/", 1)[-1] or "document") or "document"
+            name = re.sub(r'[\\/:*?"<>|]+', " ", name).strip()[:120] or "document"
+            if not name.lower().endswith(".pdf"):
+                name += ".pdf"
+        else:
+            raise HTTPException(400, "Nothing to open.")
+        rec = await asyncio.to_thread(openfile.open_file, name, "", False, data)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except openfile.NotOpenable as e:
+        raise HTTPException(400, str(e))
+    return {"id": rec["id"]}
+
+
 @app.post("/api/library/open")
 def library_open(req: OpenFileReq):
     _open_path(_library_file(req.file_id), req.reveal)
@@ -1786,6 +1820,33 @@ def history_pdf(rid: str):
         raise HTTPException(404, "The original PDF isn't kept for this one. Open the file again to see its pages.")
     return Response(data, media_type="application/octet-stream",
                     headers={"Content-Disposition": "attachment", "Cache-Control": "no-store"})
+
+
+class OcrReq(BaseModel):
+    pages: dict
+
+
+@app.get("/api/history/{rid}/ocr")
+def history_ocr_get(rid: str):
+    """Word boxes recognized earlier on scanned pages, so the reader can make those pages selectable again."""
+    from . import pdfocr
+    got = pdfocr.saved(rid)
+    if got is None:
+        raise HTTPException(404, "Not found")
+    return got
+
+
+@app.post("/api/history/{rid}/ocr")
+def history_ocr_save(rid: str, req: OcrReq):
+    """Text the reader recognized on scanned pages (on this device): kept, and added to the article's pages."""
+    from . import pdfocr
+    try:
+        md = pdfocr.save(rid, req.pages)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if md is None:
+        raise HTTPException(404, "Not found")
+    return {"article": md}
 
 
 @app.get("/api/history/{rid}")

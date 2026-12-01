@@ -1,0 +1,1 @@
+tesseract.js 7.0.0, tesseract.js-core 6.1.2 (Tesseract OCR, Apache-2.0), tessdata 4.0.0_best_int eng + nor (Apache-2.0). Used offline in the PDF reader's sandboxed frame to read scanned pages.

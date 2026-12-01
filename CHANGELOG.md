@@ -8,10 +8,16 @@
 - **Opening HTML files** (on phones, and on PCs for simple pages): headings, lists and tables came out as loose lines; they keep their structure now
 - **PowerPoint tables** came out as bullet lists; they're tables now
 - **PDF tables** came out one cell per line; lined-up columns become tables (two-column text stays text)
+- **Wide spreadsheets** were squeezed to one letter per line on phones; they scroll sideways now, title rows show above the table, and columns that are empty everywhere are left out. Opened files are labelled *Opened file* + file name instead of "Synthesized article / Compiled from 0 sources"
 - **Text files (.txt)**: line breaks are kept and nothing in them is read as Markdown
 - **Wikipedia pages showing as unreadable**: Wikipedia (and other Wikimedia sites) is now read through its official API with an honest app name, as Wikimedia requires since 2025; one refusal no longer marks all of Wikipedia as blocked
 
 ### Added
+- **Recognize text on scanned PDF pages**: done on this device (Tesseract, bundled; English and Norwegian), nothing sent anywhere; the words become selectable and the text goes into the article, kept for next time
+- **PDF pages in answers**: answers about a PDF cite pages like (p. 12), and a tap jumps there; **Add to notes** from a PDF selection keeps the file name and page
+- **PDF reader remembers your page** for each PDF, and has **Dark pages**
+- **Read in AIRAG** on PDF sources in research results and My library
+- **Links in articles and answers** behave as in the PDF reader: blue, a tap asks first, press and hold selects, *Open link* in the selection menu
 - **PDF reader**: PDFs open on their pages, as printed, with selectable text, the PDF's contents, search, zoom (pinch on phones), full screen and a Text view. Links are underlined in blue; a tap asks before opening, press and hold selects the link, and the selection menu has *Open link*. Runs PDF.js 6.5 in a sandboxed frame with no network; PDF scripts, forms and actions are off
 
 - **Notes Mode**: a Research | Notes switch in the top bar. Obsidian-compatible vaults (create from Research, Writing, Worldbuilding, Personal or Empty, or link an existing Obsidian vault read-only), a folder tree with recent notes, a Markdown editor with Edit / Read, properties, [[links]] (missing notes can be created from the link) and #tags, saving by itself with the last 20 versions kept and no overwriting of notes changed elsewhere

@@ -674,7 +674,20 @@ A PDF opens on its **Pages**, shown exactly as printed (fonts, pictures, columns
   - **Press and hold** a link to select all of its text (no question). With a link's text selected, the selection menu has **Open link**.
   - Tapping **selected text** opens the selection menu (Ask about this, Fact-check, Copy with source, …) instead of following a link.
 - **Safety:** the PDF is shown by PDF.js (Mozilla's reader, bundled with AIRAG) inside a walled-off frame that can't reach the internet, your files or the rest of AIRAG. PDF scripts, forms (text fields, check boxes, buttons), XFA forms and actions are turned off: form fields are only drawn as printed. Links to files, programs or anything other than web pages and e-mail are never followed. A PDF with a password asks for it; it's only used to open that file.
-- Scanned PDFs (pictures of text, no text layer) show their pages, but their text can't be selected or searched.
+- **Dark pages** (moon button): shows the pages light-on-dark (pictures keep their colours as well as they can). Remembered on this device. The PDF itself isn't changed.
+- **Where you stopped:** each PDF reopens on the page you were last reading (kept on this device for the last 100 PDFs; only the page number is stored).
+- **Page numbers in answers:** when you ask about a PDF, the answer names the pages it used, like *(p. 12)*. Tap one to jump to that page. Page breaks show as small page marks in the Text view.
+- **Add to notes from a selection:** select text on a page and pick *Add to notes*. The quote goes into a note with the file name and page (*Report.pdf, p. 4*).
+- **Scanned pages (Recognize text):** when pages are pictures of text with no text layer, a bar offers **Recognize text**. AIRAG reads them on this device (Tesseract, bundled; English and Norwegian), with no AI, no account and nothing sent anywhere. About 9 MB is loaded the first time you use it in a session. The recognized words become selectable on the page, and their text goes into the article, so search, Ask, Add to notes and page numbers work on it (the change is in Version history). Recognized text is kept with the History entry, so it's only done once. **Stop** halts after the current page; what's done is kept.
+
+### PDFs found in research and in My library
+PDF sources (in research results and in My library) have **Read in AIRAG**: the PDF is downloaded (web PDFs follow the same rules as reading pages: not in offline mode, no local network addresses unless you allowed them, PDF files only, up to 20 MB) and opens in the PDF reader as an opened file.
+
+### Links in articles and answers
+Links in articles, answers and notes in Read view work like links in the PDF reader: links are blue; a **tap or click** asks before opening (with the full address), **press and hold** selects the link's text, and with a link's text selected the selection menu has **Open link**.
+
+### Opened files: title and labels
+A file you open is titled with its file name; above it, *Opened file* and the full file name, and *Opened in AIRAG, no AI used* instead of an author. Its web links are listed under *Links in this file* (left out when it has none). Spreadsheets show title rows (like *Price list valid from 1 Dec*) above the table, leave out columns that are empty everywhere, and wide tables scroll sideways instead of squeezing their columns.
 
 ### Backup / import (Settings → System)
 Exports your settings and history to one file, and imports them again. API keys are only included if you tick that option.
