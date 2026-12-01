@@ -1775,6 +1775,19 @@ def history_pin(rid: str, req: PinReq):
         raise HTTPException(404, "Not found")
 
 
+@app.get("/api/history/{rid}/pdf")
+def history_pdf(rid: str):
+    """The original PDF of a file opened in AIRAG, for the page reader (which runs it in a sandbox)."""
+    from fastapi.responses import Response
+    try:
+        p = history.pdf_path(rid)
+        data = p.read_bytes()
+    except (ValueError, OSError):
+        raise HTTPException(404, "The original PDF isn't kept for this one. Open the file again to see its pages.")
+    return Response(data, media_type="application/octet-stream",
+                    headers={"Content-Disposition": "attachment", "Cache-Control": "no-store"})
+
+
 @app.get("/api/history/{rid}")
 def history_get(rid: str):
     r = history.get(rid)

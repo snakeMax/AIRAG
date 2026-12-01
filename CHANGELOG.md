@@ -12,6 +12,7 @@
 - **Wikipedia pages showing as unreadable**: Wikipedia (and other Wikimedia sites) is now read through its official API with an honest app name, as Wikimedia requires since 2025; one refusal no longer marks all of Wikipedia as blocked
 
 ### Added
+- **PDF reader**: PDFs open on their pages, as printed, with selectable text, the PDF's contents, search, zoom (pinch on phones), full screen and a Text view. Links are underlined in blue; a tap asks before opening, press and hold selects the link, and the selection menu has *Open link*. Runs PDF.js 6.5 in a sandboxed frame with no network; PDF scripts, forms and actions are off
 
 - **Notes Mode**: a Research | Notes switch in the top bar. Obsidian-compatible vaults (create from Research, Writing, Worldbuilding, Personal or Empty, or link an existing Obsidian vault read-only), a folder tree with recent notes, a Markdown editor with Edit / Read, properties, [[links]] (missing notes can be created from the link) and #tags, saving by itself with the last 20 versions kept and no overwriting of notes changed elsewhere
 - **Search notes**: every match, grouped by note with highlighted sections, with search words (tag:, type:, path:, prop:, linksto:, linkedfrom:, has:, modified:, created:, regex:, "exact", -word, OR) and a microphone; no AI

@@ -4,6 +4,7 @@
 //  - phone: a round menu button (three lines that turn upright when open) opening a sheet
 //  - selecting text shows a small popup with actions for that text
 //  - answers stream into a thread panel beside the article (a bottom sheet on phones)
+import { openPdfLink } from "./pdfview.js";
 import { addToNotes } from "./tonotes.js";
 import { registerSnap } from "./snap.js";
 import { $, $$, h, icon, api, apiStream, toast, stripThink } from "./util.js";
@@ -183,18 +184,30 @@ const looksLikeMath = s => /[0-9a-z]\s*[=+\-*/^×÷²³√]\s*[0-9a-z(]/i.test(s
 // The menu follows the selection as it's changed (handles dragged) without being rebuilt, so its buttons stay
 // steady. On touch screens it docks to the top or bottom edge, away from the selection, so it never sits where
 // a selection handle is dragged (dragging onto it used to select the whole page).
-function showSel(rect, text, inCalc) {
+// ---------------------------------------------------------------- selections in the PDF reader
+// The PDF pages run in a sandboxed frame, so its selections arrive here as text + position (+ the link when the
+// selection is just a link's text, which adds "Open link" to the menu).
+export function pdfSelection(text, rect, link) {
+  if (!text || !rect) { hideSel(); return; }
+  setCtx(text, null);
+  showSel(rect, text, false, link);
+}
+export function pdfPointer() { /* a tap in the pages: the frame reports the new selection (or none) itself */ }
+
+function showSel(rect, text, inCalc, link = null) {
   const box = $("#rtSel");
   S.selText = text;
   S.selRect = rect;
+  S.selLink = link;
   const elaborate = !!(S.calc && (inCalc || S.calc.formula === text));
   const article = S.R.outcome === "article";
   const math = !elaborate && looksLikeMath(text);
-  const sig = [article, elaborate, math].join();
+  const sig = [article, elaborate, math, !!link].join();
   if (box.hidden || box.dataset.sig !== sig) {
     const short = matchMedia("(pointer: coarse)").matches;      // docked bar on phones: short labels
     const btn = (k, ic, label) => `<button type="button" data-sel="${k}">${icon(ic)}<span>${h(label)}</span></button>`;
-    box.innerHTML = btn("ask", "chat", t(short ? "rt.askShort" : "rt.askThis"))
+    box.innerHTML = (link ? btn("openlink", "ext", t("pdf.openLink")) : "")
+      + btn("ask", "chat", t(short ? "rt.askShort" : "rt.askThis"))
       + btn("factcheck", "checkCircle", t("rt.factcheck"))
       + (article ? btn("rewrite", "edit", t("rt.rewrite")) : "")
       + (elaborate ? `<button type="button" data-sel="elaborate">${icon("sparkle")}<span><em>${h(t("rt.elaborate"))}</em></span></button>`
@@ -225,6 +238,7 @@ function showSel(rect, text, inCalc) {
     else if (k === "calc") calculate(text, S.selRect);
     else if (k === "elaborate") elaborate();
     else if (k === "copycite") copyWithSource(text);
+    else if (k === "openlink") openPdfLink(S.selLink);
     hideSel();
   };
 }

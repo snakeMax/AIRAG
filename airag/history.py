@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 from typing import Callable, List, Optional, Union
@@ -100,6 +101,28 @@ def prune(limit: int) -> int:
 def _forget_versions(rid: str) -> None:
     from . import versions
     versions.forget(rid)
+    try:
+        pdf_path(rid).unlink()           # the original PDF kept for the page reader
+    except (OSError, ValueError):
+        pass
+
+
+PDF_DIR = HISTORY_DIR / "pdf"
+
+
+def pdf_path(rid: str):
+    """Where an opened PDF's original file is kept (only for records opened from a PDF)."""
+    if not _ID.match(rid or ""):
+        raise ValueError("bad id")
+    return PDF_DIR / f"{rid}.pdf"
+
+
+def save_pdf(rid: str, data: bytes) -> None:
+    PDF_DIR.mkdir(parents=True, exist_ok=True)
+    p = pdf_path(rid)
+    tmp = p.with_suffix(".part")
+    tmp.write_bytes(data)
+    os.replace(tmp, p)
 
 
 def clear() -> int:
@@ -115,6 +138,11 @@ def _unlink_all() -> int:
         try:
             f.unlink()
             n += 1
+        except OSError:
+            pass
+    for f in PDF_DIR.glob("*.pdf") if PDF_DIR.exists() else []:
+        try:
+            f.unlink()
         except OSError:
             pass
     return n

@@ -1034,7 +1034,59 @@
      "args": [
       "ref"
      ],
-     "line": 303
+     "line": 306
+    },
+    {
+     "kind": "def",
+     "name": "_number",
+     "args": [
+      "x"
+     ],
+     "line": 319
+    },
+    {
+     "kind": "def",
+     "name": "_excel_styles",
+     "args": [
+      "styles_xml"
+     ],
+     "line": 328
+    },
+    {
+     "kind": "def",
+     "name": "_fmt_clean",
+     "args": [
+      "code"
+     ],
+     "line": 341
+    },
+    {
+     "kind": "def",
+     "name": "_is_date_fmt",
+     "args": [
+      "code"
+     ],
+     "line": 348
+    },
+    {
+     "kind": "def",
+     "name": "_excel_date",
+     "args": [
+      "x",
+      "code",
+      "base1904"
+     ],
+     "line": 352
+    },
+    {
+     "kind": "def",
+     "name": "_excel_value",
+     "args": [
+      "raw",
+      "code",
+      "base1904"
+     ],
+     "line": 381
     },
     {
      "kind": "def",
@@ -1043,7 +1095,7 @@
       "data",
       "name"
      ],
-     "line": 310
+     "line": 422
     },
     {
      "kind": "def",
@@ -1051,7 +1103,7 @@
      "args": [
       "xml"
      ],
-     "line": 372
+     "line": 508
     },
     {
      "kind": "def",
@@ -1060,7 +1112,7 @@
       "data",
       "name"
      ],
-     "line": 376
+     "line": 512
     },
     {
      "kind": "def",
@@ -1068,7 +1120,7 @@
      "args": [
       "table_xml"
      ],
-     "line": 400
+     "line": 545
     },
     {
      "kind": "def",
@@ -1077,7 +1129,15 @@
       "data",
       "name"
      ],
-     "line": 417
+     "line": 562
+    },
+    {
+     "kind": "def",
+     "name": "_pdf_layout_md",
+     "args": [
+      "page_text"
+     ],
+     "line": 617
     },
     {
      "kind": "def",
@@ -1086,7 +1146,15 @@
       "data",
       "name"
      ],
-     "line": 472
+     "line": 649
+    },
+    {
+     "kind": "def",
+     "name": "_html_md",
+     "args": [
+      "node"
+     ],
+     "line": 678
     },
     {
      "kind": "def",
@@ -1095,7 +1163,7 @@
       "data",
       "name"
      ],
-     "line": 482
+     "line": 768
     },
     {
      "kind": "def",
@@ -1104,7 +1172,7 @@
       "data",
       "name"
      ],
-     "line": 496
+     "line": 788
     },
     {
      "kind": "def",
@@ -1112,7 +1180,7 @@
      "args": [
       "name"
      ],
-     "line": 524
+     "line": 816
     },
     {
      "kind": "def",
@@ -1122,7 +1190,7 @@
       "data",
       "path"
      ],
-     "line": 528
+     "line": 820
     },
     {
      "kind": "def",
@@ -1131,7 +1199,7 @@
       "p",
       "max_bytes"
      ],
-     "line": 549
+     "line": 841
     }
    ]
   },
@@ -1334,7 +1402,7 @@
      "args": [
       "rid"
      ],
-     "line": 17
+     "line": 18
     },
     {
      "kind": "def",
@@ -1342,13 +1410,13 @@
      "args": [
       "limit"
      ],
-     "line": 21
+     "line": 22
     },
     {
      "kind": "def",
      "name": "pins",
      "args": [],
-     "line": 35
+     "line": 36
     },
     {
      "kind": "def",
@@ -1357,7 +1425,7 @@
       "rid",
       "pinned"
      ],
-     "line": 42
+     "line": 43
     },
     {
      "kind": "def",
@@ -1365,7 +1433,7 @@
      "args": [
       "record"
      ],
-     "line": 53
+     "line": 54
     },
     {
      "kind": "def",
@@ -1374,7 +1442,7 @@
       "record",
       "limit"
      ],
-     "line": 60
+     "line": 61
     },
     {
      "kind": "def",
@@ -1384,7 +1452,7 @@
       "change",
       "limit"
      ],
-     "line": 67
+     "line": 68
     },
     {
      "kind": "def",
@@ -1392,7 +1460,7 @@
      "args": [
       "limit"
      ],
-     "line": 84
+     "line": 85
     },
     {
      "kind": "def",
@@ -1400,19 +1468,36 @@
      "args": [
       "rid"
      ],
-     "line": 100
+     "line": 101
+    },
+    {
+     "kind": "def",
+     "name": "pdf_path",
+     "args": [
+      "rid"
+     ],
+     "line": 113
+    },
+    {
+     "kind": "def",
+     "name": "save_pdf",
+     "args": [
+      "rid",
+      "data"
+     ],
+     "line": 120
     },
     {
      "kind": "def",
      "name": "clear",
      "args": [],
-     "line": 105
+     "line": 128
     },
     {
      "kind": "def",
      "name": "_unlink_all",
      "args": [],
-     "line": 112
+     "line": 135
     },
     {
      "kind": "def",
@@ -1420,7 +1505,7 @@
      "args": [
       "rid"
      ],
-     "line": 123
+     "line": 151
     },
     {
      "kind": "def",
@@ -1428,7 +1513,7 @@
      "args": [
       "rid"
      ],
-     "line": 136
+     "line": 164
     },
     {
      "kind": "def",
@@ -1436,7 +1521,7 @@
      "args": [
       "limit"
      ],
-     "line": 147
+     "line": 175
     }
    ]
   },
@@ -3162,7 +3247,7 @@
     },
     {
      "kind": "def",
-     "name": "history_get",
+     "name": "history_pdf",
      "args": [
       "rid"
      ],
@@ -3170,17 +3255,25 @@
     },
     {
      "kind": "def",
+     "name": "history_get",
+     "args": [
+      "rid"
+     ],
+     "line": 1792
+    },
+    {
+     "kind": "def",
      "name": "history_delete",
      "args": [
       "rid"
      ],
-     "line": 1787
+     "line": 1800
     },
     {
      "kind": "def",
      "name": "history_clear",
      "args": [],
-     "line": 1793
+     "line": 1806
     }
    ]
   },
@@ -4880,12 +4973,20 @@
     },
     {
      "kind": "def",
+     "name": "plain_text_md",
+     "args": [
+      "text"
+     ],
+     "line": 91
+    },
+    {
+     "kind": "def",
      "name": "parse_markdown",
      "args": [
       "text",
       "name"
      ],
-     "line": 91
+     "line": 103
     },
     {
      "kind": "def",
@@ -4893,7 +4994,7 @@
      "args": [
       "items"
      ],
-     "line": 114
+     "line": 126
     },
     {
      "kind": "def",
@@ -4901,7 +5002,7 @@
      "args": [
       "items"
      ],
-     "line": 127
+     "line": 139
     },
     {
      "kind": "def",
@@ -4910,7 +5011,7 @@
       "text",
       "trusted"
      ],
-     "line": 135
+     "line": 147
     },
     {
      "kind": "def",
@@ -4918,7 +5019,7 @@
      "args": [
       "rec"
      ],
-     "line": 158
+     "line": 170
     },
     {
      "kind": "def",
@@ -4927,7 +5028,7 @@
       "text",
       "name"
      ],
-     "line": 167
+     "line": 179
     },
     {
      "kind": "def",
@@ -4936,7 +5037,7 @@
       "name",
       "data"
      ],
-     "line": 200
+     "line": 208
     },
     {
      "kind": "def",
@@ -4947,7 +5048,7 @@
       "trusted",
       "data"
      ],
-     "line": 222
+     "line": 230
     },
     {
      "kind": "def",
@@ -4956,7 +5057,7 @@
       "parsed",
       "name"
      ],
-     "line": 245
+     "line": 255
     },
     {
      "kind": "def",
@@ -4964,7 +5065,7 @@
      "args": [
       "path"
      ],
-     "line": 258
+     "line": 268
     },
     {
      "kind": "def",
@@ -4975,7 +5076,7 @@
       "trusted",
       "data"
      ],
-     "line": 269
+     "line": 279
     },
     {
      "kind": "def",
@@ -4983,13 +5084,13 @@
      "args": [
       "rid"
      ],
-     "line": 281
+     "line": 294
     },
     {
      "kind": "def",
      "name": "take",
      "args": [],
-     "line": 286
+     "line": 299
     }
    ]
   },
@@ -7344,6 +7445,10 @@
    "/api/history/{rid}"
   ],
   [
+   "GET",
+   "/api/history/{rid}/pdf"
+  ],
+  [
    "POST",
    "/api/history/{rid}/pin"
   ],
@@ -8200,6 +8305,28 @@
     ]
    }
   },
+  "pdfview.js": {
+   "exports": [
+    "clearPdfSelection",
+    "confirmLink",
+    "mountPdf",
+    "openPdfLink",
+    "pdfHtml",
+    "showText"
+   ],
+   "imports": {
+    "util.js": [
+     "$",
+     "h",
+     "icon",
+     "api",
+     "toast"
+    ],
+    "i18n.js": [
+     "t"
+    ]
+   }
+  },
   "pins.js": {
    "exports": [
     "PINS",
@@ -8313,6 +8440,17 @@
     "toolbarAction"
    ],
    "imports": {
+    "pdfview.js": [
+     "mountPdf",
+     "pdfHtml",
+     "showText"
+    ],
+    "toolbar.js": [
+     "pdfSelection",
+     "pdfPointer",
+     "showToolbar",
+     "hideToolbar"
+    ],
     "tonotes.js": [
      "addToNotes",
      "resultsMarkdown",
@@ -8379,10 +8517,6 @@
     "pins.js": [
      "pinButton",
      "togglePinSource"
-    ],
-    "toolbar.js": [
-     "showToolbar",
-     "hideToolbar"
     ],
     "summaryfile.js": [
      "downloadSummary"
@@ -8705,9 +8839,14 @@
     "ask",
     "hideToolbar",
     "initToolbar",
+    "pdfPointer",
+    "pdfSelection",
     "showToolbar"
    ],
    "imports": {
+    "pdfview.js": [
+     "openPdfLink"
+    ],
     "tonotes.js": [
      "addToNotes"
     ],
@@ -8997,5 +9136,5 @@
   "notes",
   "misc"
  ],
- "i18n_keys": 1390
+ "i18n_keys": 1419
 }

@@ -1,4 +1,6 @@
 // A research run: live progress, then results / article / suggestions. Also re-opens saved runs.
+import { mountPdf, pdfHtml, showText as showPdfText } from "./pdfview.js";
+import { pdfSelection, pdfPointer } from "./toolbar.js";
 import { addToNotes, resultsMarkdown, sourceMarkdown } from "./tonotes.js";
 import { openQuickDialog, quickBox } from "./quick.js";
 import { $, $$, h, safeUrl, favicon, shortUrl, stripThink, rafThrottle, icon, toast, api, apiStream, fmtDate } from "./util.js";
@@ -519,6 +521,7 @@ function renderArticle(R) {
         <figcaption>${h(hero.title)}${hero.title ? " · " : ""}<a href="${h(safeUrl(hero.page_url))}" target="_blank" rel="noopener noreferrer">${h(hero.credit)}</a></figcaption></figure>` : ""}
       <div class="a-meta" id="aMeta"></div>
       <div id="trNoteArt"></div>
+      ${R.pdf ? pdfHtml() : ""}
       <div class="a-body prose ${/^(zh|ja|ko)/.test(uiLang()) ? "" : "dropcap"}" id="aBody"><span class="cursor"></span></div>
       ${rest.length ? `<section class="a-gallery"><h2>${h(t("art.images"))}</h2><div class="gallery-grid">${rest.map(im => `
         <figure data-img><a href="${h(safeUrl(im.page_url || im.src))}" target="_blank" rel="noopener noreferrer"><img src="${h(im.thumb || im.src)}" alt="${h(im.title)}" loading="lazy" referrerpolicy="no-referrer" ${imgOnErr}></a>
@@ -920,7 +923,7 @@ function showRecord(rec) {
     images: rec.images || [], md: rec.article || "", articleSources: rec.article_sources || [], related: rec.related || [],
     results: rec.results || null, suggestions: rec.suggestions || null, elapsed: rec.elapsed, interactive: rec.interactive || null,
     savedPath: rec.saved_path || null, savedFile: rec.saved_file || null, interactiveHtml: rec.interactive_html || "",
-    openedFile: rec.opened_file || null, tags: rec.tags || [], translations: rec.translations || {},
+    openedFile: rec.opened_file || null, pdf: !!rec.pdf, tags: rec.tags || [], translations: rec.translations || {},
     pinned: !!rec.pinned, quick: !!rec.quick,
   });
   (rec.sources || []).forEach(s => (R.sources[s.id] = s));
@@ -937,6 +940,10 @@ function showRecord(rec) {
   else if (rec.outcome === "suggestions" && R.suggestions) renderSuggestions(R);
   else if (rec.outcome === "error") { R.error = rec.error || "?"; renderError(R); }
   finish(R);
+  if (R.pdf && rec.outcome === "article") {        // a PDF opens on its pages; Text is the readable copy
+    showPdfText(false);
+    mountPdf(R, { onSelection: pdfSelection, onPointer: pdfPointer });
+  }
   setSub(R.openedFile ? `${fmtDate(rec.created, uiLang())} · ${t("open.noAI")}`
     : `${fmtDate(rec.created, uiLang())} · ${rec.model} · ${t("run.found", { n: Object.keys(R.sources).length })} · ${rec.elapsed ?? "?"}s`);
 }

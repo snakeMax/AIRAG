@@ -34,6 +34,7 @@ or removing them.
 - `GET /api/history`
 - `DELETE /api/history/{rid}`
 - `GET /api/history/{rid}`
+- `GET /api/history/{rid}/pdf`
 - `POST /api/history/{rid}/pin`
 - `POST /api/interactive`
 - `POST /api/interactive/start`
@@ -286,6 +287,8 @@ or removing them.
 - def `save(record, limit)`
 - def `update(rid, change, limit)`
 - def `prune(limit)`
+- def `pdf_path(rid)`
+- def `save_pdf(rid, data)`
 - def `clear()`
 - def `get(rid)`
 - def `delete(rid)`
@@ -513,6 +516,7 @@ or removing them.
 - def `pinned_source(pid)`
 - class `PinReq` ()
 - def `history_pin(rid, req)`
+- def `history_pdf(rid)`
 - def `history_get(rid)`
 - def `history_delete(rid)`
 - def `history_clear()`
@@ -694,6 +698,7 @@ or removing them.
 ### airag/openfile.py
 - class `NotOpenable` ()
 - def `kind_of(name)`
+- def `plain_text_md(text)`
 - def `parse_markdown(text, name)`
 - def `parse_saved_json(text, trusted)`
 - def `data_block(rec)`
@@ -957,6 +962,7 @@ or removing them.
 - `notesfolder.js`: notesFolderCard, refreshNotesFolder, refreshNotesVaults
 - `offline.js`: initOffline, isOffline, onOfflineChange, openOfflineDialog, refreshOffline
 - `openfile.js`: initOpenFile, pickFile
+- `pdfview.js`: clearPdfSelection, confirmLink, mountPdf, openPdfLink, pdfHtml, showText
 - `pins.js`: PINS, isPinned, loadPins, openPinned, pinButton, pinnedCards, setPinHooks, togglePinSource
 - `quick.js`: openQuickDialog, quickBox
 - `regenerate.js`: openRegenerate, setRegenHooks
@@ -975,7 +981,7 @@ or removing them.
 - `taskmodels.js`: addLoadedModels, taskModelsPane, taskModelsValue, wireTaskModels
 - `theme.js`: ACCENTS, ARTICLE_FONTS, PALETTES, TEXT_SIZES, UI_FONTS, effectiveTheme, getAppearance, loadLocal, onAppearanceChange, setAppearance
 - `tonotes.js`: addToNotes, resultsMarkdown, sourceMarkdown
-- `toolbar.js`: ask, hideToolbar, initToolbar, showToolbar
+- `toolbar.js`: ask, hideToolbar, initToolbar, pdfPointer, pdfSelection, showToolbar
 - `translate.js`: openTranslate, restoreTranslation
 - `tts.js`: genderOf, loadVoices, pause, paused, resume, setSpeech, speak, speaking, stop, ttsAvailable
 - `util.js`: $, $$, api, apiStream, favicon, fmtAgo, fmtBytes, fmtDate, h, hydrateIcons, icon, pollJob, progressBar, rafThrottle, safeUrl, shortUrl, stripThink, toast
@@ -1003,4 +1009,4 @@ or removing them.
 Job limits: {'search': 1, 'quick': 1, 'explainer': 1, 'tool': 2}  
 Tool job kinds: followup, rewrite, image, translate, summary, calc, tags, notes-organize, notes-ask  
 AI tasks: research, quick, followup, rewrite, summary, translate, tags, explainer, vision, notes, misc  
-i18n keys (en): 1390
+i18n keys (en): 1419

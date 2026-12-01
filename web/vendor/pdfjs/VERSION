@@ -1,0 +1,1 @@
+pdfjs-dist 6.5.438 (https://github.com/mozilla/pdf.js), Apache-2.0. Only the display build, worker, character maps, standard fonts and image decoders are included; the scripting sandbox (quickjs) is left out on purpose.

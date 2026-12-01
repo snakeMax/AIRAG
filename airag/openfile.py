@@ -279,6 +279,9 @@ def read_path(path: str) -> Tuple[str, bytes]:
 def open_file(name: str, text: str = "", trusted: bool = False, data: Optional[bytes] = None) -> dict:
     from . import history
     rec = to_record(parse(name, text, trusted, data), name)
+    if data is not None and name.lower().endswith(".pdf") and data[:5] == b"%PDF-":
+        history.save_pdf(rec["id"], data)          # the page reader shows the original
+        rec["pdf"] = True
     history.save(rec)
     return rec
 

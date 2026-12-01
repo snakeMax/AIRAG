@@ -666,6 +666,16 @@ Opens a file as an article, **without the AI** (no tokens). The article goes int
 - **Phone:** open the file in a file manager and pick *Open in AIRAG*, or share the file to AIRAG.
 - **Safety:** an interactive explainer is only loaded from files in your own My library; from anywhere else it's left out, and links that aren't web addresses are removed.
 
+### PDF reader (PDFs you open)
+A PDF opens on its **Pages**, shown exactly as printed (fonts, pictures, columns, tables), with the text selectable. **Text** switches to the readable copy (what the AI and Listen use). Up to 20 MB, like other files; the original is kept with the History entry and deleted with it.
+- **Bar:** page number (type one to jump) · **Contents** (the PDF's own table of contents, when it has one) · **Find** (Ctrl+F; all matches highlighted, ↑ ↓ to step through) · − / zoom / + (the zoom button switches between fitting the page width and the whole page; Ctrl + wheel and pinch also zoom) · **Full screen** (Esc to leave). On phones − / + are left out: pinch to zoom.
+- **Links** are underlined in blue: the PDF's own links and web addresses written in the text.
+  - A **tap or click** on a web link asks *Open example.org?* with the full address (Open, Copy link, Cancel); it opens in your browser only when you press Open. A link to another place in the PDF just moves there.
+  - **Press and hold** a link to select all of its text (no question). With a link's text selected, the selection menu has **Open link**.
+  - Tapping **selected text** opens the selection menu (Ask about this, Fact-check, Copy with source, …) instead of following a link.
+- **Safety:** the PDF is shown by PDF.js (Mozilla's reader, bundled with AIRAG) inside a walled-off frame that can't reach the internet, your files or the rest of AIRAG. PDF scripts, forms (text fields, check boxes, buttons), XFA forms and actions are turned off: form fields are only drawn as printed. Links to files, programs or anything other than web pages and e-mail are never followed. A PDF with a password asks for it; it's only used to open that file.
+- Scanned PDFs (pictures of text, no text layer) show their pages, but their text can't be selected or searched.
+
 ### Backup / import (Settings → System)
 Exports your settings and history to one file, and imports them again. API keys are only included if you tick that option.
 

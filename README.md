@@ -176,3 +176,5 @@ Articles and summaries are written by AI from web pages and your own files. They
 ## License
 
 [MIT](LICENSE) © snakeMax
+
+Includes [PDF.js](https://github.com/mozilla/pdf.js) by Mozilla (Apache License 2.0, see `web/vendor/pdfjs/LICENSE`) for showing PDF pages.
