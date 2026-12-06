@@ -56,7 +56,7 @@ def test_suggest_tags_is_a_job():
     from airag.main import app
     history.save(dict(REC), 50)
     c = TestClient(app, base_url="http://127.0.0.1")
-    c.get("/")
+    c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
     r = c.post(f"/api/tags/{REC['id']}/suggest")
     assert r.status_code == 200, r.text
     assert r.json()["tags"] == ["hummingbirds", "wing speed", "birds"]      # "airag" is left out

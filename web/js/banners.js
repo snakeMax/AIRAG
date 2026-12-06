@@ -1,7 +1,7 @@
 // Disclaimer banner, update popup and the update progress bar.
 import { $, h, icon, api, pollJob, toast } from "./util.js";
 import { t } from "./i18n.js";
-import { render } from "./markdown.js";
+import { render, renderOwn } from "./markdown.js";
 
 export function showDisclaimer(settings) {
   const el = $("#disclaimer");
@@ -34,7 +34,7 @@ export function showUpdatePopup(u) {
     <div class="dlg-head"><h2>${icon("download")} ${h(t("upd.title", { v: u.latest }))}</h2><button class="icon-btn" value="later">${icon("x")}</button></div>
     <div class="dlg-body plain">
       <p>${h(t("upd.youHave", { v: u.current }))}</p>
-      ${u.notes ? `<div class="upd-notes prose">${render(u.notes.split("\n---")[0])}</div>` : ""}
+      ${u.notes ? `<div class="upd-notes prose">${renderOwn(u.notes.split("\n---")[0])}</div>` : ""}
       ${u.asset?.size ? `<p class="muted" style="font-size:12.5px">${h(t("upd.size", { mb: (u.asset.size / 1048576).toFixed(0) }))}</p>` : ""}
     </div>
     <div class="dlg-foot">

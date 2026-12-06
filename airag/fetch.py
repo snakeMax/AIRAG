@@ -169,13 +169,9 @@ async def _fetch_http(url: str, cfg: dict) -> Page:
     try:
         from . import netguard
         allow_local = netguard.allowed_local(cfg)
-
-        async def guard(request):                 # every redirect must stay on public addresses too
-            problem = await netguard.check(str(request.url), allow_local)
-            if problem:
-                raise httpx.RequestError(problem, request=request)
+        # every redirect must stay on public addresses too, and so must the address really connected to
         async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(t, connect=10),
-                                     headers=headers, max_redirects=8, event_hooks={"request": [guard]}) as c:
+                                     headers=headers, max_redirects=8, event_hooks=netguard.async_hooks(allow_local)) as c:
             async with c.stream("GET", url) as r:
                 if r.status_code >= 400:
                     return Page(url, error=f"HTTP {r.status_code}", blocked=r.status_code in (401, 403, 429, 503))
@@ -403,15 +399,11 @@ async def fetch_pdf(url: str, cfg: dict, max_bytes: int = 20 * 1024 * 1024) -> b
     if problem:
         raise ValueError(problem)
 
-    async def guard(request):
-        p = await netguard.check(str(request.url), allow_local)
-        if p:
-            raise httpx.RequestError(p, request=request)
     headers = {"User-Agent": cfg.get("user_agent") or DEFAULT_UA, "Accept": "application/pdf,*/*;q=0.5"}
     t = float(cfg.get("timeout") or 15)
     try:
         async with httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(t * 2, connect=10), headers=headers,
-                                     max_redirects=8, event_hooks={"request": [guard]}) as c:
+                                     max_redirects=8, event_hooks=netguard.async_hooks(allow_local)) as c:
             async with c.stream("GET", url) as r:
                 if r.status_code >= 400:
                     raise ValueError(f"The site answered HTTP {r.status_code}")

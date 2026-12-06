@@ -27,6 +27,7 @@ or removing them.
 - `POST /api/browser/uninstall`
 - `POST /api/export/html`
 - `POST /api/export/open`
+- `GET /api/favicon`
 - `POST /api/followup`
 - `GET /api/followup/{rid}`
 - `POST /api/followup/{rid}/add`
@@ -170,9 +171,11 @@ or removing them.
 - def `install_apk(path)`
 - def `cancel_all()`
 - def `start(data_dir, time_zone)`
+- def `ui_key()`
 - def `stop()`
 
 ### airag/appctl.py
+- def `entry_url(base, hash_)`
 - def `show()`
 - def `quit_app(delay)`
 - def `self_command()`
@@ -237,9 +240,15 @@ or removing them.
 - def `scale_research(research, settings, agent)`
 
 ### airag/export_html.py
+- def `image_client()`
+- def `get_image(c, url, max_bytes)`
 - def `build(rec, body_html, title, include_explainer, lang, summary_html, pictures)`
 - def `export(rec, settings, body_html, title, include_explainer, lang, summary_html, pictures)`
 - def `find(settings, name)`
+
+### airag/favicons.py
+- def `clean_host(d)`
+- async def `icon(d, settings)`
 
 ### airag/fetch.py
 - class `Page` ()
@@ -375,7 +384,7 @@ or removing them.
 
 ### airag/main.py
 - async def `only_local(request, call_next)`
-- def `index()`
+- def `index(request, k)`
 - def `ping()`
 - def `app_info()`
 - def `app_show()`
@@ -467,6 +476,7 @@ or removing them.
 - class `QuickReq` ()
 - async def `quick_search(req)`
 - class `SoundReq` ()
+- async def `favicon_route(d)`
 - def `sound_file(name, builtin)`
 - def `sound_upload(name, req)`
 - def `sound_remove(name)`
@@ -562,6 +572,9 @@ or removing them.
 - def `allowed_local(settings_fetch)`
 - def `check_sync(url, allow_local)`
 - async def `check(url, allow_local)`
+- def `connected_problem(response)`
+- def `async_hooks(allow_local)`
+- def `sync_hooks(allow_local)`
 
 ### airag/notes/api.py
 - def `notes_folder()`
@@ -839,6 +852,7 @@ or removing them.
 - class `SearchResult` ()
 - class `ImageResult` ()
 - class `SearchBackend` (__init__, text, images)
+- def `redact(text, *secrets_)`
 - def `to_int(v)`
 - def `date_range(recent)`
 - def `range_to_period(recent)`
@@ -974,7 +988,7 @@ or removing them.
 - `imageask.js`: initImageAsk, openImageAsk, pickImage, updateImageButton
 - `interactive.js`: openInteractive
 - `main.js`: (no exports)
-- `markdown.js`: allowLinks, inline, render, slug
+- `markdown.js`: allowLinks, inline, render, renderOwn, slug
 - `notes.js`: notesDirty, openInObsidian, openNote, saveNotes, showNotes
 - `notesfolder.js`: notesFolderCard, refreshNotesFolder, refreshNotesVaults
 - `offline.js`: initOffline, isOffline, onOfflineChange, openOfflineDialog, refreshOffline

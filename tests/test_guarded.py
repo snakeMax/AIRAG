@@ -76,7 +76,7 @@ def test_clearing_waits_for_running_tasks(monkeypatch):
     from fastapi.testclient import TestClient
     from airag.main import app
     c = TestClient(app, base_url="http://127.0.0.1")
-    c.get("/")
+    c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
     _set(guarded_execution=True)
     busy = [object()]
     monkeypatch.setattr(runs, "active", lambda kinds=None: busy)

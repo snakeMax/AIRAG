@@ -141,6 +141,13 @@ def start(data_dir: str, time_zone: str = "") -> int:
     return port
 
 
+def ui_key() -> str:
+    """The key in the address the app's WebView opens (starts the page's session). Other apps on the phone can
+    reach the local port, but without this key they get no session and can't use AIRAG's API."""
+    from . import appctl
+    return appctl.ui_key
+
+
 def stop() -> None:
     global _server
     if _server is not None:

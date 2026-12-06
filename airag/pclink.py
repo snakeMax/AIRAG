@@ -111,9 +111,18 @@ def _make_app(code: str, allow_internet: bool, ollama_url: str):
                 except httpx.HTTPError:
                     return JSONResponse({"error": "Ollama isn't running on the PC."}, 502)
             return Response(r.content, r.status_code, media_type="application/json")
-        body = await request.body()
-        if len(body) > MAX_BODY:
+        try:
+            declared = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            declared = MAX_BODY + 1
+        if declared > MAX_BODY:
             return JSONResponse({"error": "Request too large."}, 413)
+        buf = bytearray()                      # read at most MAX_BODY, whatever the header said
+        async for chunk in request.stream():
+            buf += chunk
+            if len(buf) > MAX_BODY:
+                return JSONResponse({"error": "Request too large."}, 413)
+        body = bytes(buf)
         client = httpx.AsyncClient(timeout=httpx.Timeout(900, connect=10))
         try:
             req = client.build_request("POST", ollama_url + "/v1/chat/completions", content=body,

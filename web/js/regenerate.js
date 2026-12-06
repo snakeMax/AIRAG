@@ -2,7 +2,14 @@
 // written again from the same sources as a background job. Every version is kept: Undo steps back, Restore
 // jumps to any version, Compare shows one next to the current text. Nothing is ever deleted.
 import { $, $$, h, icon, api, apiStream, toast, fmtDate } from "./util.js";
-import { render } from "./markdown.js";
+import { render as renderAll, allowLinks } from "./markdown.js";
+
+// an article's links are kept only when they point to one of its sources (as in the article itself)
+let curR = null;
+const render = md => {
+  allowLinks([...(curR?.articleSources || []), ...Object.values(curR?.sources || {})].map(x => x.url));
+  try { return renderAll(md); } finally { allowLinks(null); }
+};
 import { t, uiLang } from "./i18n.js";
 import { micButton } from "./speech.js";
 import { pokeJobs } from "./activity.js";
@@ -90,6 +97,7 @@ async function change(R, d, url, body) {
 }
 
 async function compare(R, n) {
+  curR = R;
   let v;
   try { v = await api(`/api/versions/${encodeURIComponent(R.id)}/${n}`); } catch (e) { toast(e.message, 4000); return; }
   const c = $("#regenCmp") || document.body.appendChild(Object.assign(document.createElement("dialog"), { id: "regenCmp", className: "dlg tbx" }));
@@ -105,6 +113,7 @@ async function compare(R, n) {
 /** Runs the regeneration as a background job; the new text streams into the article while you watch. */
 async function run(R, instructions, keepEdits, length) {
   const body = $("#aBody");
+  curR = R;
   let md = "", ok = false;
   body?.classList.add("regenerating");
   pokeJobs();

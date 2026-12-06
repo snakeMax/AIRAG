@@ -5,7 +5,8 @@ export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const h = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const safeUrl = u => (/^https?:\/\//i.test(u || "") || /^\/api\/library\/file\/\d+$/.test(u || "") || /^#\/view\/[\w.-]+$/.test(u || "") ? u : "#");
-export const favicon = d => `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(d || "")}`;
+// site icons come through AIRAG (from the site itself, cached, never in offline mode), not from a third party
+export const favicon = d => `/api/favicon?d=${encodeURIComponent(d || "")}`;
 export const stripThink = md => (md || "").replace(/<think>[\s\S]*?(<\/think>|$)/gi, "");
 export const shortUrl = u => {
   try { const x = new URL(u); return (x.hostname.replace(/^www\./, "") + x.pathname).replace(/\/$/, ""); } catch { return u; }

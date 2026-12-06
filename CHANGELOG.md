@@ -2,6 +2,18 @@
 
 ## [Unreleased] - Notes Mode ("Lookup Update")
 
+### Security (audit, December 2026)
+- **AIRAG's page only opens from AIRAG itself** (window, tray, Start menu, phone app): other programs on the computer, and other apps on the phone, could reach AIRAG's local address and use it fully (History, notes, settings, paid AI calls). Bookmarks of the local address now ask you to open AIRAG from its window
+- **Web pages in My library can't run as AIRAG**: library files are shown with scripts turned off (or downloaded), so an .html file in a library folder can't use AIRAG's API when its source link is opened
+- **Search keys stay out of error messages**: the Google key goes in a header instead of the address, and keys are removed from search errors (they could end up in History and backups)
+- **Links in AI-written text** are dropped everywhere unless they point to the article's own sources (some views - pinned-source answers, rewrite previews, version comparisons, picture questions, Ask your notes - kept every link)
+- **Page reading checks the address it really connected to**, so a DNS trick can't point it at this computer or the local network after the check; pictures kept in saved and exported files go through the same guard, with a size cap
+- **Updates** are only installed from AIRAG's GitHub releases with a matching checksum (a release without one was installed unchecked)
+- **Calculator** (an AI tool): no Python attribute access, and sizes that would run for hours or fill the memory are refused; one calculation at a time
+- **Site icons** come from each site through AIRAG instead of a Google service (which saw every site in your research, even in offline mode)
+- Phone: the PDF library is updated to 6.21.4 (crafted PDFs could exhaust memory or hang the app with 5.1.0)
+- Smaller: AIRAG's page allows no plugins or `<base>` changes; PC link refuses oversized requests before reading them; the PDF reader no longer keeps every earlier PDF in memory
+
 ### Fixed
 - **Opening Excel files**: dates showed as day numbers (46095), and percentages, currency, decimals and thousands separators were ignored; cells now show as Excel shows them, empty cells in the shared text list no longer shift every later cell, hidden sheets are left out, and leading empty columns are dropped
 - **Tables with a | in a cell** split into extra columns when shown

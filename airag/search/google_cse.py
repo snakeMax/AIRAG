@@ -5,7 +5,7 @@ from typing import List
 import httpx
 
 from . import register
-from .base import ImageResult, SearchBackend, SearchError, SearchResult, date_range, to_int
+from .base import ImageResult, SearchBackend, SearchError, SearchResult, date_range, redact, to_int
 
 
 @register
@@ -22,11 +22,12 @@ class GoogleCSE(SearchBackend):
     async def _get(self, params: dict) -> list:
         if not (self.cfg.get("api_key") and self.cfg.get("cx")):
             raise SearchError("Google search needs an API key and a search engine ID (Settings → Search).")
-        params.update({"key": self.cfg["api_key"], "cx": self.cfg["cx"],
-                       "safe": "off" if self.common.get("safesearch") == "off" else "active"})
+        # the key goes in a header, not the address: addresses end up in error messages, History and logs
+        params.update({"cx": self.cfg["cx"], "safe": "off" if self.common.get("safesearch") == "off" else "active"})
+        key_header = {"X-Goog-Api-Key": self.cfg["api_key"]}
         items: list = []
         try:
-            async with httpx.AsyncClient(timeout=20) as c:
+            async with httpx.AsyncClient(timeout=20, headers=key_header) as c:
                 want = params.pop("n")
                 start = 1
                 while len(items) < want and start <= 91:
@@ -39,7 +40,7 @@ class GoogleCSE(SearchBackend):
                     items += batch
                     start += len(batch)
         except Exception as e:
-            raise SearchError(f"Google: {e}")
+            raise SearchError("Google: " + redact(str(e), self.cfg.get("api_key")))
         return items
 
     async def text(self, query: str, n: int = 10, recent: str = "") -> List[SearchResult]:

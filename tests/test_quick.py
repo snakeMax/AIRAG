@@ -71,7 +71,7 @@ def test_quick_endpoint_streams_an_answer():
     mock.install()
     from airag.main import app
     with TestClient(app, base_url="http://127.0.0.1") as c:
-        c.get("/")
+        c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
         r = c.post("/api/quick", json={"query": "hummingbird wing beats", "ui_lang": "en"})
         assert r.status_code == 200
         assert '"done"' in r.text

@@ -34,7 +34,7 @@ def test_endpoints():
     mock.install()
     from airag.main import app
     with TestClient(app, base_url="http://127.0.0.1") as c:
-        c.get("/")
+        c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
         r = c.get("/api/resources").json()
         assert "tokens_per_min" in r
         p = c.post("/api/model-prices", json={"provider": "anthropic", "models": ["claude-haiku-5-5", "claude-opus-5-5"]}).json()

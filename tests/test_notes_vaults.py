@@ -51,7 +51,7 @@ def test_main_vault_api(tmp_path, monkeypatch):
     monkeypatch.setattr(napi.config, "load", lambda *a, **k: S2)
     monkeypatch.setattr(napi.config, "save", save)
     c = TestClient(app, base_url="http://127.0.0.1")
-    c.get("/")
+    c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
     hdr = {}
     a = c.post("/api/notes/vaults", json={"name": "First", "template": "empty"}, headers=hdr).json()
     assert S2["notes"]["main"] == a["id"]                                   # first vault becomes main

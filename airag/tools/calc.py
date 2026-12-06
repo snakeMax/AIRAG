@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import threading
 from typing import Tuple
 
 ALLOWED_FUNCS = {
@@ -37,10 +38,17 @@ def check(expr: str) -> str:
     e = e.replace("×", "*").replace("÷", "/").replace("−", "-").replace("·", "*").replace("²", "**2").replace("³", "**3")
     if not _SAFE_CHARS.match(e):
         raise ValueError("only numbers, letters, + - * / ^ ( ) , = and brackets are allowed")
-    if re.search(r"[A-Za-z_]\s*\.", e):
+    # a dot is only allowed as a decimal point (2.5, .5): "(x).func" would reach Python attributes
+    if re.search(r"\.(?!\d)", e) or re.search(r"[^\d\s(+\-*/^,=<>]\s*\.", e):
         raise ValueError("dots are only allowed inside numbers")
-    if re.search(r"\*\*\s*\(?\s*\d{5,}|\^\s*\(?\s*\d{5,}", e):
+    # Sizes that would make the calculation run for hours or fill the memory (the AI can call this tool, and a
+    # web page can try to make it): big exponents, powers of powers, factorials of big numbers.
+    if re.search(r"(\*\*|\^)\s*\(?\s*-?\d{4,}", e):
         raise ValueError("exponent too large")
+    if re.search(r"(\*\*|\^)\s*[\w.]+\s*(\*\*|\^)", e) or re.search(r"(\*\*|\^)\s*\([^()]*(\d\s*(\*\*|\^)|!|factorial)", e):
+        raise ValueError("powers of powers aren't calculated")
+    if re.search(r"\d{4,}\s*!|(factorial|binomial|summation|Sum)\s*\([^)]*\d{5,}", e):
+        raise ValueError("number too large for that")
     for tok in _TOKEN.findall(e):
         if tok in ALLOWED_FUNCS or len(tok) <= 3:     # functions, or short variable names (x, y, v0, abc)
             continue
@@ -92,8 +100,27 @@ def _evaluate(e: str) -> Tuple[str, str]:
     return exact, approx
 
 
+# One calculation at a time. A calculation that runs past its time limit can't be stopped (Python threads can't
+# be killed), so while it still runs no new one starts: a stuck calculation can use at most one processor core.
+_busy = threading.Lock()
+
+
+def _run(e: str):
+    try:
+        return _evaluate(e)
+    finally:
+        _busy.release()
+
+
 async def calculate(expr: str, timeout: float = 8.0) -> Tuple[str, str, str]:
     """-> (checked expression, exact result, decimal approximation)"""
     e = check(expr)
-    exact, approx = await asyncio.wait_for(asyncio.to_thread(_evaluate, e), timeout)
+    if not _busy.acquire(blocking=False):
+        raise ValueError("an earlier calculation is still running; try again in a moment")
+    try:
+        fut = asyncio.get_running_loop().run_in_executor(None, _run, e)
+    except BaseException:
+        _busy.release()
+        raise
+    exact, approx = await asyncio.wait_for(asyncio.shield(fut), timeout)
     return e, exact, approx

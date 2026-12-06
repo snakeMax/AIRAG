@@ -115,7 +115,7 @@ def client():
     from fastapi.testclient import TestClient
     from airag.main import app
     c = TestClient(app, base_url="http://127.0.0.1")
-    c.get("/")                     # session cookie
+    c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)                     # session cookie
     return c
 
 

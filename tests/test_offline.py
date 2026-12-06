@@ -82,7 +82,7 @@ def test_api_turn_on_and_off():
     from fastapi.testclient import TestClient
     from airag.main import app
     c = TestClient(app, base_url="http://127.0.0.1")
-    c.get("/")
+    c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
     st = c.get("/api/offline").json()
     assert st["on"] is False and "current" in st
     assert c.post("/api/offline", json={"on": True, "writer": "local", "provider": "nope"}).status_code == 400

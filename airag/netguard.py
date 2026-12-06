@@ -78,3 +78,65 @@ def check_sync(url: str, allow_local: bool = False) -> Optional[str]:
 
 async def check(url: str, allow_local: bool = False) -> Optional[str]:
     return await asyncio.to_thread(check_sync, url, allow_local)
+
+
+# ------------------------------------------------------------------ checks while a page is being read
+# The name is checked before connecting, but DNS can answer differently a moment later (a "rebinding" trick:
+# public address for the check, 127.0.0.1 or 192.168.x.x for the real connection). So the address actually
+# connected to is checked too, before anything is read from it. With a proxy the connection goes to the proxy,
+# which resolves the name itself, so that check is skipped then.
+def _via_proxy() -> bool:
+    import os
+    return any(os.environ.get(k) for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"))
+
+
+def connected_problem(response) -> Optional[str]:
+    """MESSAGE when the connection this response came over goes to this computer or the local network."""
+    if _via_proxy():
+        return None
+    stream = (getattr(response, "extensions", None) or {}).get("network_stream")
+    try:
+        addr = stream.get_extra_info("server_addr") if stream is not None else None
+    except Exception:
+        addr = None
+    if not addr:
+        return None
+    try:
+        return MESSAGE if _bad_ip(ipaddress.ip_address(str(addr[0]).split("%")[0])) else None
+    except ValueError:
+        return None
+
+
+def async_hooks(allow_local: bool = False) -> dict:
+    """httpx event hooks: every address (redirects too) is checked before connecting, and the address really
+    connected to before the answer is read."""
+    import httpx
+
+    async def before(request):
+        problem = await check(str(request.url), allow_local)
+        if problem:
+            raise httpx.RequestError(problem, request=request)
+
+    async def after(response):
+        problem = None if allow_local else connected_problem(response)
+        if problem:
+            await response.aclose()
+            raise httpx.RequestError(problem, request=response.request)
+    return {"request": [before], "response": [after]}
+
+
+def sync_hooks(allow_local: bool = False) -> dict:
+    """The same for httpx.Client (blocking)."""
+    import httpx
+
+    def before(request):
+        problem = check_sync(str(request.url), allow_local)
+        if problem:
+            raise httpx.RequestError(problem, request=request)
+
+    def after(response):
+        problem = None if allow_local else connected_problem(response)
+        if problem:
+            response.close()
+            raise httpx.RequestError(problem, request=response.request)
+    return {"request": [before], "response": [after]}

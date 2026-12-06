@@ -6,7 +6,7 @@ from urllib.parse import quote
 import httpx
 
 from . import register
-from .base import SearchBackend, SearchError, SearchResult
+from .base import SearchBackend, SearchError, SearchResult, redact
 
 
 @register
@@ -34,6 +34,6 @@ class Marginalia(SearchBackend):
         except SearchError:
             raise
         except Exception as e:
-            raise SearchError(f"Marginalia: {e}")
+            raise SearchError("Marginalia: " + redact(str(e), key if key != "public" else ""))
         return [SearchResult(x.get("title") or x.get("url", ""), x["url"], x.get("description", ""), self.name)
                 for x in data.get("results", []) if x.get("url")]

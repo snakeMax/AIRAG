@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -71,7 +71,9 @@ async def only_local(request: Request, call_next):
     response = await call_next(request)
     # no other website may show AIRAG inside a frame (clickjacking); AIRAG's own explainers use srcdoc frames
     response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
+    # no plugins, no <base> tricks, forms only to AIRAG itself; frames (explainers, PDF reader) inherit this too
+    response.headers.setdefault("Content-Security-Policy",
+                                "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     return response
@@ -99,11 +101,26 @@ async def _shutdown() -> None:
         pclink.stop()
 
 
+NOT_STARTED = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>AIRAG</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:34em;margin:12vh auto;padding:0 20px;color:#333}</style>
+</head><body><h1>Open AIRAG from its window</h1><p>For your safety, AIRAG's page only opens from AIRAG itself: the app
+window, the tray icon's <b>Open</b>, the Start menu, or the app icon on your phone. This keeps other programs on this
+device from using AIRAG.</p></body></html>"""
+
+
 @app.get("/")
-def index():
-    r = FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
-    r.set_cookie(SESSION_COOKIE, SESSION_TOKEN, httponly=True, samesite="strict", path="/")
-    return r
+def index(request: Request, k: str = ""):
+    """AIRAG's page. A session starts only from the address AIRAG itself opens (with this run's page key); after
+    that the session cookie is enough (reloads, new windows of the same session)."""
+    given = request.cookies.get(SESSION_COOKIE) or ""
+    if secrets.compare_digest(given.encode(), SESSION_TOKEN.encode()):
+        return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+    if k and secrets.compare_digest(k.encode(), appctl.ui_key.encode()):
+        # start the session, then drop the key from the address bar (the #part is kept by the browser)
+        r = RedirectResponse("/", status_code=303, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+        r.set_cookie(SESSION_COOKIE, SESSION_TOKEN, httponly=True, samesite="strict", path="/")
+        return r
+    return HTMLResponse(NOT_STARTED, status_code=403, headers={"Cache-Control": "no-store"})
 
 
 def _err(e: Exception, code: int = 400) -> HTTPException:
@@ -1013,10 +1030,25 @@ def _library_file(fid: int) -> Path:
 @app.get("/api/library/file/{fid}")
 def library_file(fid: int):
     p = _library_file(fid)
-    text_types = {".md", ".markdown", ".txt", ".text", ".rst", ".org", ".tex", ".csv", ".json", ".log"}
-    if p.suffix.lower() in text_types:
-        return FileResponse(p, media_type="text/plain; charset=utf-8")
-    return FileResponse(p, filename=p.name, content_disposition_type="inline")
+    ext = p.suffix.lower()
+    text_types = {".md", ".markdown", ".txt", ".text", ".rst", ".org", ".tex", ".csv", ".tsv", ".json", ".log"}
+    # The file is shown at AIRAG's own address, so nothing in it may run: a web page (.html), picture (.svg) or
+    # anything else that could carry scripts would otherwise act as AIRAG's page and could use its API.
+    # "sandbox" turns scripts, forms and plugins off and gives the file its own empty origin.
+    locked = {"Content-Security-Policy": "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'",
+              "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
+    if ext in text_types:
+        return FileResponse(p, media_type="text/plain; charset=utf-8", headers=locked)
+    shown = {".pdf": "application/pdf", ".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8",
+             ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
+    if ext == ".pdf":       # browsers' PDF viewers don't run inside a sandbox; the PDF's own scripts are off there
+        return FileResponse(p, media_type=shown[ext], filename=p.name, content_disposition_type="inline",
+                            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
+    if ext in shown:
+        return FileResponse(p, media_type=shown[ext], filename=p.name, content_disposition_type="inline", headers=locked)
+    # everything else (Office files, databases, ...) is downloaded, never shown at AIRAG's address
+    return FileResponse(p, media_type="application/octet-stream", filename=p.name, content_disposition_type="attachment",
+                        headers=locked)
 
 
 class OpenFileReq(BaseModel):
@@ -1192,6 +1224,16 @@ async def quick_search(req: QuickReq):
 class SoundReq(BaseModel):
     data: str
     ext: str
+
+
+@app.get("/api/favicon")
+async def favicon_route(d: str = ""):
+    """A source's site icon, from the site itself (cached; nothing in offline mode)."""
+    from . import favicons
+    ctype, body = await favicons.icon(d[:300], config.load())
+    return Response(body, media_type=ctype, headers={"Cache-Control": "private, max-age=86400",
+                                                     "X-Content-Type-Options": "nosniff",
+                                                     "Content-Security-Policy": "sandbox; default-src 'none'"})
 
 
 @app.get("/api/sounds/{name}")

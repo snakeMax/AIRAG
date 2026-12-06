@@ -88,7 +88,7 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         share?.handle(intent)
         val hash = intent.getStringExtra(JobService.EXTRA_HASH) ?: return
-        if (port != 0) web.loadUrl("http://127.0.0.1:$port/$hash") else pendingHash = hash
+        if (port != 0) web.loadUrl(pageUrl(port, hash)) else pendingHash = hash
     }
 
     private fun color(id: Int) = ContextCompat.getColor(this, id)
@@ -197,11 +197,13 @@ class MainActivity : AppCompatActivity() {
         thread(name = "airag-start") {
             try {
                 val zone = java.util.TimeZone.getDefault().id
-                val p = Python.getInstance().getModule("airag.android_bridge").callAttr("start", dataDir, zone).toInt()
+                val bridge = Python.getInstance().getModule("airag.android_bridge")
+                val p = bridge.callAttr("start", dataDir, zone).toInt()
+                pageKey = bridge.callAttr("ui_key").toString()
                 runOnUiThread {
                     port = p
                     giveKey(p)
-                    web.loadUrl("http://127.0.0.1:$p/$pendingHash")
+                    web.loadUrl(pageUrl(p, pendingHash))
                     pendingHash = ""
                 }
             } catch (e: Throwable) {
@@ -211,6 +213,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var keyAtStart = false
+    private var pageKey = ""
+
+    /** AIRAG's page with this run's page key: only this app knows it, so other apps that find the local port
+     *  can't start a session (the server drops the key from the address right away). */
+    private fun pageUrl(p: Int, hash: String) = "http://127.0.0.1:$p/?k=" + Uri.encode(pageKey) + hash
 
     /** The native key goes only to pages from AIRAG's own address (never the sandboxed explainer frame). */
     private fun giveKey(p: Int) {

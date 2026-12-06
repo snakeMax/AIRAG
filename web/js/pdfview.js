@@ -647,7 +647,10 @@ export async function mountPdf(R, { onSelection, onPointer, onTextChanged } = {}
     const [res, [lib, worker]] = await Promise.all([fetch(`/api/history/${encodeURIComponent(R.id)}/pdf`, { headers: { "X-AIRAG": "1" } }), libs()]);
     if (!res.ok) throw new Error(t("pdf.missing"));
     bytes = await res.arrayBuffer();
-    window.addEventListener("message", e => onMessage(e, { lib, worker, bytes, onPointer }));
+    // one listener at a time: the previous PDF's listener (and the file it holds) goes when another PDF opens
+    if (S.listener) window.removeEventListener("message", S.listener);
+    S.listener = e => onMessage(e, { lib, worker, bytes, onPointer });
+    window.addEventListener("message", S.listener);
     frame.srcdoc = FRAME;
   } catch (e) {
     $("#pdfLoading").textContent = e.message || t("pdf.missing");

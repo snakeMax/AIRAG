@@ -46,6 +46,15 @@ class SearchBackend:
         return []
 
 
+def redact(text: str, *secrets_: str) -> str:
+    """An error message with keys taken out: the given secrets, and key/token/password values in web addresses."""
+    import re
+    for sec in secrets_:
+        if sec and len(sec) >= 6:
+            text = text.replace(sec, "***")
+    return re.sub(r"(?i)([?&](?:key|api_?key|apikey|token|access_token|auth|password|secret)=)[^&\s'\"]+", r"\1***", text)
+
+
 def to_int(v) -> int:
     try:
         return int(v)

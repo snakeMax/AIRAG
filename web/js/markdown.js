@@ -19,9 +19,11 @@ function expandCites(inner) {
 
 // Links in AI-written text are only kept when they point to a source of the current
 // article, so a web page can't get the AI to slip in a phishing or tracking link.
-let allowed = null;
+// Strict by default: no link is kept unless the caller lists the allowed ones (allowLinks(urls)) or renders the
+// user's own text with renderOwn(). allowLinks(null) goes back to the strict default.
+let allowed = new Set();
 const normUrl = u => String(u || "").replace(/\/+$/, "").replace(/^http:/, "https:");
-export function allowLinks(urls) { allowed = urls ? new Set(urls.map(normUrl)) : null; }
+export function allowLinks(urls) { allowed = new Set((urls || []).map(normUrl)); }
 
 export function inline(src) {
   let s = esc(src);
@@ -31,7 +33,7 @@ export function inline(src) {
   const codes = [];
   s = s.replace(/`([^`]+)`/g, (m, c) => { codes.push(c); return `\u0001${codes.length - 1}\u0001`; });
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) =>
-    allowed && !allowed.has(normUrl(u.replace(/&amp;/g, "&"))) ? t : `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`);
+    allowed !== ALL && !allowed.has(normUrl(u.replace(/&amp;/g, "&"))) ? t : `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`);
   s = s.replace(/\[(\d+(?:\s*[,;–-]\s*\d+)*)\]/g, (m, inner) => {
     const ns = expandCites(inner);
     return ns.length ? ns.map(n => `<sup class="cite" data-n="${n}">${n}</sup>`).join("") : m;
@@ -55,6 +57,15 @@ const startsBlock = (l, next) => /^\s*```/.test(l) || /^\s*<!--page:\d+-->\s*$/.
 function dedent(lines) {
   const ind = Math.min(...lines.filter(l => l.trim()).map(indent));
   return lines.map(l => l.slice(Math.min(ind, indent(l))));
+}
+
+const ALL = Symbol("all links");
+
+/** Text the user wrote themselves (their notes, AIRAG's own release notes): every web link is kept. */
+export function renderOwn(md) {
+  const before = allowed;
+  allowed = ALL;
+  try { return render(md); } finally { allowed = before; }
 }
 
 export function render(md) {

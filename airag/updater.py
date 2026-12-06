@@ -7,12 +7,14 @@ A release is expected to contain an asset named  AIRAG-Setup-<version>.exe  and
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import logging
 import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 from typing import Optional, Tuple
 
 import httpx
@@ -61,6 +63,20 @@ async def _release(tag: Optional[str] = None) -> dict:
         raise LookupError("No release found" + (f" for {tag}" if tag else ""))
     r.raise_for_status()
     return r.json()
+
+
+MAX_DOWNLOAD = 600 * 1024 * 1024
+GITHUB_HOSTS = ("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
+
+
+def _github_file(url) -> bool:
+    """A release file on GitHub (https only)."""
+    from urllib.parse import urlsplit
+    try:
+        u = urlsplit(str(url or ""))
+    except ValueError:
+        return False
+    return u.scheme == "https" and (u.hostname or "").lower() in GITHUB_HOSTS
 
 
 def _assets(rel: dict) -> Tuple[Optional[dict], Optional[str]]:
@@ -128,13 +144,19 @@ async def download_and_install(job, quit_app, reinstall: bool = False) -> dict:
     asset = info.get("asset")
     if not asset:
         raise RuntimeError("That release has no installer for this device attached.")
+    # Only files from AIRAG's GitHub releases, and only with their checksum: an installer that can't be checked
+    # is never started (it would run with your rights, silently).
+    if not _github_file(asset.get("url")) or not _github_file(info.get("sha256_url")):
+        raise RuntimeError("That release has no checksum file for its installer, so it isn't installed automatically. "
+                           "Download it from GitHub instead.")
     UPDATES_DIR.mkdir(parents=True, exist_ok=True)
     for old in list(UPDATES_DIR.glob("AIRAG-Setup-*.exe")) + list(UPDATES_DIR.glob("AIRAG-*.apk")):
         try:
             old.unlink()
         except OSError:
             pass
-    dest = UPDATES_DIR / asset["name"]
+    dest = UPDATES_DIR / Path(str(asset["name"])).name
+    limit = int(asset.get("size") or 0) + (1 << 20) if asset.get("size") else MAX_DOWNLOAD
     job.message, job.progress = f"Downloading AIRAG {info['latest']}", 0.0
     h = hashlib.sha256()
     async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=15), follow_redirects=True) as c:
@@ -149,15 +171,16 @@ async def download_and_install(job, quit_app, reinstall: bool = False) -> dict:
                     f.write(chunk)
                     h.update(chunk)
                     done += len(chunk)
+                    if done > min(limit, MAX_DOWNLOAD):
+                        raise RuntimeError("The download is bigger than the release says. It was stopped.")
                     if total:
                         job.progress = done / total
-        if info.get("sha256_url"):
-            job.message = "Verifying download"
-            r = await c.get(info["sha256_url"])
-            expected = (r.text.strip().split() or [""])[0].lower()
-            if expected and expected != h.hexdigest():
-                dest.unlink(missing_ok=True)
-                raise RuntimeError("Downloaded file is corrupted (checksum mismatch). Please try again.")
+        job.message = "Verifying download"
+        r = await c.get(info["sha256_url"])
+        expected = (r.text.strip().split() or [""])[0].lower() if r.status_code == 200 else ""
+        if not re.fullmatch(r"[0-9a-f]{64}", expected) or not hmac.compare_digest(expected, h.hexdigest()):
+            dest.unlink(missing_ok=True)
+            raise RuntimeError("The download couldn't be verified (checksum missing or different). Please try again.")
     if ANDROID:
         from .android_bridge import install_apk
         if install_apk(str(dest)) == "permission":

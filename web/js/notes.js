@@ -4,7 +4,7 @@
 import { $, $$, h, icon, api, toast } from "./util.js";
 import { t, uiLang } from "./i18n.js";
 import { pokeJobs } from "./activity.js";
-import { render as renderMd, allowLinks } from "./markdown.js";
+import { render as renderMd, renderOwn } from "./markdown.js";
 import { micButton } from "./speech.js";
 
 const VKEY = "airag.notes.vault";
@@ -538,8 +538,7 @@ function renderNote(text) {
     links.push({ emb: !!emb, target: target.trim(), head: (head || "").trim(), alias: (alias || "").trim() });
     return `\u0002${links.length - 1}\u0002`;
   });
-  allowLinks(null);                       // the user's own notes: their web links are kept (they open outside AIRAG)
-  let html = renderMd(src);
+  let html = renderOwn(src);              // the user's own notes: their web links are kept (they open outside AIRAG)
   html = html.replace(/\u0002(\d+)\u0002/g, (m, i) => {
     const l = links[+i];
     const label = l.alias || (l.head ? `${l.target} › ${l.head}` : l.target);

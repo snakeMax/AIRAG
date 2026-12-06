@@ -58,7 +58,7 @@ def test_regenerate_job_keeps_added_answers_and_can_be_undone():
                   "thread": [{"q": "Why are small ones faster?", "mode": "ask", "a": "Smaller wings move less air [1].",
                               "added": True}]})
     with TestClient(app, base_url="http://127.0.0.1") as c:
-        c.get("/")
+        c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
         r = c.post("/api/regenerate", json={"id": "regen1", "instructions": "simpler"})
         events = [json.loads(x) for x in r.text.splitlines() if x.strip()]
         assert events[-1]["type"] == "done", events[-3:]

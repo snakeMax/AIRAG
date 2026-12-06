@@ -453,7 +453,7 @@ Nothing is searched or read on the web. Answers come only from My library, your 
 - **A local model:** nothing leaves your devices. Offered for what's set up under *AI model*: Ollama on this computer (it starts only when you press *Turn on*), Ollama on your computer through the PC link (phone), or an OpenAI-compatible server running on this device, for example llama.cpp's server on a phone (base URL `http://127.0.0.1:…/v1` with a model name).
 - **Keep your current model, local sources only:** your usual model writes, but it only gets passages from your own files. The question and those passages are still sent to that AI service, and the dialog says so.
 
-While it's on: the Offline chip shows by the search box (tap it to turn off), the *My library* tickbox is always on, web searches, page reading, wikis, YouTube, pictures for saved or exported pages, the automatic update check and the price-list update are all skipped. *Locate more sources* looks again in your own files instead of the web.
+While it's on: the Offline chip shows by the search box (tap it to turn off), the *My library* tickbox is always on, web searches, page reading, wikis, YouTube, pictures for saved or exported pages, the automatic update check, the price-list update and site icons next to sources are all skipped. *Locate more sources* looks again in your own files instead of the web.
 
 ### Folders
 The folders to search when *My library* is ticked. Your **personal folder** (where saved articles go) is always included.
@@ -702,6 +702,8 @@ Exports your settings and history to one file, and imports them again. API keys 
 
 ### Window mode (PC)
 How AIRAG runs on your PC: in its own **desktop window**, or as a **browser tab with a tray icon**.
+- **Opening AIRAG's page:** the page only opens from AIRAG itself: the window, the tray icon's *Open* or *Settings*, the Start menu, or the app icon on the phone. These carry a one-time key for this run; a bookmark or a typed `localhost` address shows *Open AIRAG from its window* instead (reloading an open tab still works). This keeps other programs on the device, and other apps on a phone, from using AIRAG (reading History or notes, changing settings or spending your AI credits).
+- **Site icons** next to sources are fetched by AIRAG from each site itself (and kept for 30 days), not from a third-party icon service.
 
 ### Guarded execution (Settings → System → Maintenance)
 On by default. Protects tasks that are running (searches, explainers, toolbar answers, regenerating…):
@@ -717,6 +719,7 @@ Off by default. When on, a small chip under the top bar shows the processor (pho
 ### Check for updates when AIRAG starts / Check for updates / Check & repair
 - **Check for updates when AIRAG starts:** shows a popup when a new version is out.
 - **Check & repair** (Settings → System): finds and fixes broken or missing app files.
+- **Installing an update:** the installer is only downloaded from AIRAG's GitHub releases and only started when its checksum file is there and matches. Otherwise it isn't installed and you're told to download it from GitHub.
 
 ### Searches kept in history
 Every finished search (article, results page, or "nothing reliable found") is kept as one small file in AIRAG's own app folder, not in My library: on Windows `%APPDATA%\AIRAG\history`, on the phone inside the app's private storage. Up to this many are kept (default 300 on PC, 100 on the phone); when there are more, the oldest are deleted automatically. Pinned articles are never deleted this way. Each file holds the article, its sources and their notes, follow-up answers, translations, tags and the explainer, so reopening it needs no AI. Earlier versions of an article (Version history) are kept next to it and deleted with it. Saving an article additionally puts a copy in My library; unsaving removes only that copy.

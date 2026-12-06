@@ -40,7 +40,7 @@ def test_api_refuses_other_sites_and_frames():
     mock.install()
     from airag.main import app
     with TestClient(app, base_url="http://127.0.0.1") as c:
-        r = c.get("/")
+        r = c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
         assert r.headers["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in r.headers["content-security-policy"]
         assert c.post("/api/app/show", headers={"sec-fetch-site": "cross-site"}).status_code == 403
         assert c.get("/api/app/ping", headers={"sec-fetch-site": "cross-site"}).status_code == 403

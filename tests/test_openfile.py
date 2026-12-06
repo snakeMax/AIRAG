@@ -104,7 +104,7 @@ def test_launcher_handover_needs_the_key(tmp_path, monkeypatch):
     assert c.post("/api/app/open-path", json={"path": str(f)}, headers={"x-airag-launch": "guess"}).status_code == 403
     ok = c.post("/api/app/open-path", json={"path": str(f)}, headers={"x-airag-launch": appctl.launch_key})
     assert ok.status_code == 200
-    c.get("/")
+    c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
     rid = c.get("/api/app/inbox").json()["id"]
     assert history.get(rid)["title"] == "Notes"
     # only the allowed file types are ever read

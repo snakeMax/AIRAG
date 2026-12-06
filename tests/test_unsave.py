@@ -13,7 +13,7 @@ def _client(tmp_path, monkeypatch):
     config.save({"library": {"personal_folder": str(tmp_path / "lib")}})
     from airag.main import app
     c = TestClient(app, base_url="http://127.0.0.1")
-    c.get("/")
+    c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
     return c
 
 

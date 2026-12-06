@@ -5,7 +5,7 @@ from typing import List
 import httpx
 
 from . import register
-from .base import ImageResult, SearchBackend, SearchError, SearchResult, range_to_period
+from .base import ImageResult, SearchBackend, SearchError, SearchResult, range_to_period, redact
 
 
 @register
@@ -30,7 +30,7 @@ class SearXNG(SearchBackend):
             r.raise_for_status()
             return r.json().get("results", [])
         except Exception as e:
-            raise SearchError(f"SearXNG: {e}")
+            raise SearchError("SearXNG: " + redact(str(e)))
 
     async def text(self, query: str, n: int = 10, recent: str = "") -> List[SearchResult]:
         res = await self._get(query, "general", recent)

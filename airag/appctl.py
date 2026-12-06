@@ -21,7 +21,16 @@ port: int = 0
 # proves that an "open this file" request comes from AIRAG's own launcher (kept in the private runtime file)
 import secrets as _secrets
 launch_key: str = _secrets.token_urlsafe(24)
+# opens AIRAG's page: the address the window, tray, browser and phone app load carries it once, and the page
+# then gets this run's session cookie. Other programs (and on phones, other apps) that only know the port
+# can't get the session, so they can't use AIRAG's API.
+ui_key: str = _secrets.token_urlsafe(24)
 url: str = ""
+
+
+def entry_url(base: str = "", hash_: str = "") -> str:
+    """The address that opens AIRAG's page and starts a session (base defaults to this run's address)."""
+    return f"{(base or url).rstrip('/')}/?k={ui_key}{hash_}"
 show_hook: Optional[Callable[[], None]] = None
 quit_hook: Optional[Callable[[], None]] = None
 pick_folder_hook: Optional[Callable[[], Optional[str]]] = None

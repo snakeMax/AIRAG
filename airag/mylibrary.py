@@ -72,18 +72,17 @@ def article_markdown(rec: dict) -> str:
 def _embed_images(images: List[dict]) -> List[dict]:
     """Download pictures and keep them inside the saved file (as data: URLs), so they work offline."""
     import base64
-    import httpx
     from . import offline
+    from .export_html import get_image, image_client
     if offline.blocked():
         return []
     out = []
-    with httpx.Client(timeout=15, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 AIRAG"}) as c:
+    with image_client() as c:
         for im in images[:MAX_IMAGES]:
             try:
-                r = c.get(im["src"])
-                ctype = r.headers.get("content-type", "").split(";")[0]
-                if r.status_code == 200 and ctype.startswith("image/") and len(r.content) <= MAX_IMAGE_BYTES:
-                    data = f"data:{ctype};base64," + base64.b64encode(r.content).decode()
+                got = get_image(c, im["src"], MAX_IMAGE_BYTES)
+                if got:
+                    data = f"data:{got[0]};base64," + base64.b64encode(got[1]).decode()
                     out.append({**im, "src": data, "thumb": data, "original_src": im["src"]})
             except Exception:
                 continue

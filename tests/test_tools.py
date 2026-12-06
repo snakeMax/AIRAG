@@ -77,7 +77,7 @@ def test_ai_tools_run_as_background_jobs():
                   "article_sources": [{"n": 1, "url": "https://a.org", "title": "A", "domain": "a.org"}],
                   "sources": []}, 100)
     with TestClient(app, base_url="http://127.0.0.1") as c:
-        c.get("/")
+        c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
         r = c.post("/api/followup", json={"id": "fu2", "question": "How many times faster is the fastest?", "mode": "ask"})
         events = [json.loads(line) for line in r.text.splitlines() if line.strip()]
         assert events[-1]["type"] == "done" and "factor of 8" in events[-1]["entry"]["a"]

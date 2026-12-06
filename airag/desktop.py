@@ -97,7 +97,8 @@ def read_running() -> Optional[dict]:
 def write_runtime(port: int, mode: str) -> None:
     try:
         paths.RUNTIME_FILE.write_text(json.dumps({"pid": os.getpid(), "port": port, "mode": mode,
-                                                  "version": __version__, "launch_key": appctl.launch_key}),
+                                                  "version": __version__, "launch_key": appctl.launch_key,
+                                                  "ui_key": appctl.ui_key}),
                                       encoding="utf-8")
     except OSError:
         pass
@@ -336,7 +337,7 @@ def launch(mode: Optional[str] = None, port: Optional[int] = None, host: str = "
         try:
             httpx.post(f"http://127.0.0.1:{existing['port']}/api/app/show", timeout=3)
         except Exception:
-            webbrowser.open(f"http://localhost:{existing['port']}/")
+            webbrowser.open(f"http://localhost:{existing['port']}/?k={existing.get('ui_key', '')}")
         return
 
     _acquire_mutex()
@@ -348,19 +349,20 @@ def launch(mode: Optional[str] = None, port: Optional[int] = None, host: str = "
     server.wait_ready()
     url = f"http://localhost:{port}/"
     appctl.mode, appctl.port, appctl.url = mode, port, url
+    open_url = appctl.entry_url(url)          # what the window, tray and browser load (starts the session)
     write_runtime(port, mode)
     log.info("AIRAG %s running at %s (%s mode)", __version__, url, mode)
     try:
         if mode == "desktop":
-            if not run_desktop(url, minimized=not open_ui):
+            if not run_desktop(open_url, minimized=not open_ui):
                 appctl.mode = "browser"
-                run_tray(url, open_ui)
+                run_tray(open_url, open_ui)
         elif mode == "browser":
-            run_tray(url, open_ui)
+            run_tray(open_url, open_ui)
         else:
-            print(f"\n  AIRAG {__version__} running at {url}  (Ctrl+C to stop)\n")
+            print(f"\n  AIRAG {__version__} running at {open_url}  (Ctrl+C to stop)\n")
             if open_ui:
-                webbrowser.open(url)
+                webbrowser.open(open_url)
             _block_until_quit()
     finally:
         server.stop()

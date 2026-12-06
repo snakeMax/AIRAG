@@ -114,7 +114,7 @@ def test_notes_api_roundtrip(tmp_path, monkeypatch):
     real = config.load
     monkeypatch.setattr(config, "load", lambda *a, **k: {**real(*a, **k), "notes": {"root": str(tmp_path / "N")}})
     with TestClient(app, base_url="http://127.0.0.1") as c:
-        c.get("/")
+        c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
         v = c.post("/api/notes/vaults", json={"name": "Lore", "template": "worldbuilding"}).json()
         assert c.get("/api/notes/vaults").json()["vaults"][0]["template"] == "worldbuilding"
         assert c.get(f"/api/notes/{v['id']}/tree").json()["items"] == []        # worldbuilding: no preset folders

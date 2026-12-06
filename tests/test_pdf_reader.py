@@ -27,7 +27,7 @@ def test_open_pdf_keeps_original_and_serves_it():
     rec = openfile.open_file("a.pdf", data=data)
     assert rec["pdf"] is True and history.pdf_path(rec["id"]).read_bytes() == data
     c = TestClient(app, base_url="http://127.0.0.1")
-    c.get("/")
+    c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
     r = c.get(f"/api/history/{rec['id']}/pdf")
     assert r.status_code == 200 and r.content == data and r.headers["content-type"] == "application/octet-stream"
     assert r.headers["content-disposition"] == "attachment"
@@ -100,7 +100,7 @@ def test_ocr_text_goes_into_empty_pages_and_is_kept():
     rec = openfile.open_file("scan.pdf", data=_pdf_pages("Typed page with plenty of its own text", None))
     rid = rec["id"]
     c = TestClient(app, base_url="http://127.0.0.1")
-    c.get("/")
+    c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
     words = [["Hello", 10, 20, 30, 12], ["world", 45, 20, 32, 12], ["bad", "x", 1, 1, 1], ["far", 1, 1, 1, 99999]]
     r = c.post(f"/api/history/{rid}/ocr", json={"pages": {"2": {"text": "Hello world <b>*x*</b>", "words": words},
                                                          "1": {"text": "Should not replace typed text", "words": []}}})
@@ -125,7 +125,7 @@ def test_ocr_only_for_opened_files():
     rid = "abcdef123456"
     history.save({"id": rid, "query": "q", "article": "text", "outcome": "article", "status": "done"})
     c = TestClient(app, base_url="http://127.0.0.1")
-    c.get("/")
+    c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
     r = c.post(f"/api/history/{rid}/ocr", json={"pages": {"1": {"text": "x", "words": []}}})
     assert r.status_code == 400
 
@@ -145,7 +145,7 @@ def test_read_pdf_route_checks_offline_and_type(monkeypatch):
     from airag import offline
     from airag.main import app
     c = TestClient(app, base_url="http://127.0.0.1")
-    c.get("/")
+    c.get("/?k=" + __import__("airag.appctl", fromlist=["x"]).ui_key)
     assert c.post("/api/pdf/read", json={}).status_code == 400
     assert c.post("/api/pdf/read", json={"url": "file:///etc/passwd"}).status_code == 400
     monkeypatch.setattr(offline, "blocked", lambda: True)

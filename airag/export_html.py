@@ -51,21 +51,46 @@ def _clean(body_html: str):
     return soup
 
 
-def _embed_images(soup) -> int:
+def image_client():
+    """A client for downloading pictures to keep inside saved files: like page reading, it never goes to this
+    computer or the local network (redirects and the address really connected to included)."""
     import httpx
+    from . import config, netguard
+    allow_local = netguard.allowed_local(config.load().get("fetch"))
+    return httpx.Client(timeout=15, follow_redirects=True, max_redirects=5, headers={"User-Agent": "Mozilla/5.0 AIRAG"},
+                        event_hooks=netguard.sync_hooks(allow_local))
+
+
+def get_image(c, url: str, max_bytes: int):
+    """(content type, bytes) of a picture, or None. Reads at most max_bytes (a huge file isn't loaded)."""
+    if not str(url).startswith(("http://", "https://")):
+        return None
+    with c.stream("GET", url) as r:
+        ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
+        if r.status_code != 200 or not ctype.startswith("image/") or ctype == "image/svg+xml":
+            return None
+        if int(r.headers.get("content-length") or 0) > max_bytes:
+            return None
+        buf = bytearray()
+        for chunk in r.iter_bytes():
+            buf += chunk
+            if len(buf) > max_bytes:
+                return None
+    return ctype, bytes(buf)
+
+
+def _embed_images(soup) -> int:
     from . import offline
     if offline.blocked():
         return 0
     n = 0
     imgs = [im for im in soup.find_all("img") if str(im.get("src", "")).startswith("http")]
-    with httpx.Client(timeout=15, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 AIRAG"}) as c:
+    with image_client() as c:
         for im in imgs[:MAX_IMAGES]:
             try:
-                r = c.get(im["src"])
-                ctype = r.headers.get("content-type", "").split(";")[0].strip()
-                if r.status_code == 200 and ctype.startswith("image/") and ctype != "image/svg+xml" \
-                        and len(r.content) <= MAX_IMAGE_BYTES:
-                    im["src"] = f"data:{ctype};base64," + base64.b64encode(r.content).decode()
+                got = get_image(c, im["src"], MAX_IMAGE_BYTES)
+                if got:
+                    im["src"] = f"data:{got[0]};base64," + base64.b64encode(got[1]).decode()
                     n += 1
                     continue
             except Exception:
