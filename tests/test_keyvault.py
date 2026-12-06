@@ -59,12 +59,12 @@ def test_keys_are_encrypted_on_disk_and_plain_in_memory(vault):
 def test_plain_keys_from_older_versions_are_encrypted_once(vault):
     from airag import config
     from airag.paths import SETTINGS_PATH
-    old = {"llm": {"providers": {"anthropic": {"api_key": "sk-ant-OLDPLAINKEY-abcdefghijklmnop"}}}, "app": {"pclink_code": "ABCD-EFGH-JKLM"}}
+    old = {"llm": {"providers": {"anthropic": {"api_key": "ant-test-OLDPLAINKEY-abcdefgh"}}}, "app": {"pclink_code": "ABCD-EFGH-JKLM"}}
     SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
     SETTINGS_PATH.write_text(json.dumps(old), encoding="utf-8")
     config._backup_path().write_text(json.dumps(old), encoding="utf-8")
     s = config.load()
-    assert s["llm"]["providers"]["anthropic"]["api_key"] == "sk-ant-OLDPLAINKEY-abcdefghijklmnop"
+    assert s["llm"]["providers"]["anthropic"]["api_key"] == "ant-test-OLDPLAINKEY-abcdefgh"
     assert s["app"]["pclink_code"] == "ABCD-EFGH-JKLM"
     for f in (SETTINGS_PATH, config._backup_path()):
         t = f.read_text(encoding="utf-8")

@@ -1,5 +1,6 @@
 """The PDF page reader: the original file is kept with its record, served only to AIRAG, and PDF.js is set up
 without scripting, forms or network."""
+import pytest
 import re
 from pathlib import Path
 
@@ -11,6 +12,7 @@ WEB = Path(__file__).resolve().parents[1] / "web"
 
 def _pdf() -> bytes:
     import io
+    pytest.importorskip("reportlab")              # test-only (makes sample PDFs)
     from reportlab.pdfgen import canvas
     b = io.BytesIO()
     c = canvas.Canvas(b)
@@ -64,6 +66,7 @@ def test_worker_rewrite_still_matches_the_bundled_build():
 
 def _pdf_pages(*texts) -> bytes:
     import io
+    pytest.importorskip("reportlab")              # test-only (makes sample PDFs)
     from reportlab.pdfgen import canvas
     b = io.BytesIO()
     c = canvas.Canvas(b)

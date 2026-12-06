@@ -131,7 +131,9 @@ def test_notes_api_roundtrip(tmp_path, monkeypatch):
 def test_notes_folder_defaults_to_documents_and_can_change(tmp_path, monkeypatch):
     from pathlib import Path
     from airag.notes import store
-    assert store.default_root() == Path.home() / "Documents" / "AIRAG Notes"     # system drive, not D:
+    from airag import paths
+    if not paths.ANDROID:     # phones use the shared Documents folder instead
+        assert store.default_root() == Path.home() / "Documents" / "AIRAG Notes"     # system drive, not D:
     assert store.status({})["custom"] is False
     s = {"notes": {"root": str(tmp_path / "Elsewhere")}}
     assert store.root(s) == tmp_path / "Elsewhere" and store.status(s)["custom"] is True

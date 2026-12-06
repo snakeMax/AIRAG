@@ -2,3 +2,4 @@
 pyinstaller>=6.6
 playwright>=1.44
 pytest>=8.0
+reportlab>=4.0     # tests only: makes sample PDFs
