@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, notes-mode]     # notes-mode: Windows tests (e.g. real DPAPI) run before Notes is merged
   pull_request:
 
 jobs:

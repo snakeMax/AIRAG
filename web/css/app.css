@@ -379,6 +379,9 @@ details.tried summary { cursor: pointer; }
 /* Dialogs (settings, setup) */
 .dlg { border: 1px solid var(--border); border-radius: 18px; padding: 0; width: min(820px, 95vw); max-height: 90vh; background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); }
 .dlg.narrow { width: min(620px, 95vw); }
+.dlg.pw-dlg { width: min(460px, 95vw); }
+.pw-dlg .dlg-body { min-height: 0; }
+.pw-dlg .dlg-foot { justify-content: flex-end; }
 .dlg::backdrop { background: rgba(0,0,0,.38); backdrop-filter: blur(2px); }
 .dlg form { display: flex; flex-direction: column; max-height: 90vh; margin: 0; }
 .dlg-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border); }

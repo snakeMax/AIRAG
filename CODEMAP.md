@@ -22,6 +22,7 @@ or removing them.
 - `GET /api/app/storage`
 - `POST /api/backup/export`
 - `POST /api/backup/import`
+- `POST /api/backup/keys`
 - `POST /api/browser/install`
 - `GET /api/browser/status`
 - `POST /api/browser/uninstall`
@@ -44,6 +45,7 @@ or removing them.
 - `GET /api/jobs`
 - `GET /api/jobs/{job_id}`
 - `POST /api/jobs/{job_id}/cancel`
+- `GET /api/keys/status`
 - `POST /api/library/clear`
 - `GET /api/library/file/{fid}`
 - `POST /api/library/folders/add`
@@ -186,7 +188,8 @@ or removing them.
 - def `run_folder_dialog(outfile)`
 
 ### airag/backup.py
-- def `export(dest_dir, include_keys)`
+- def `export(dest_dir, include_keys, password)`
+- def `open_keys(password)`
 - def `import_file(path)`
 
 ### airag/browser_install.py
@@ -209,6 +212,7 @@ or removing them.
 - def `live_update(current)`
 - def `changed_for_running(before, after)`
 - def `load(with_env)`
+- def `vault_paths()`
 - def `masked(s)`
 - def `unmask_into(new, current)`
 - def `save(incoming)`
@@ -330,6 +334,18 @@ or removing them.
 - def `guard_loops(code)`
 - def `guard_html(html)`
 
+### airag/keyvault.py
+- class `VaultError` ()
+- class `_DPAPI` (__init__, _blob, _call, seal, open)
+- class `_AndroidKeystore` (__init__, seal, open)
+- def `backend()`
+- def `kind()`
+- def `is_sealed(v)`
+- def `seal(plain)`
+- def `open_value(stored)`
+- def `pw_seal(data, password)`
+- def `pw_open(box, password)`
+
 ### airag/languages.py
 - def `normalize(code)`
 - def `name(code)`
@@ -413,8 +429,11 @@ or removing them.
 - def `job_list(key)`
 - def `job_cancel(job_id)`
 - def `system_info(refresh)`
-- class `ExportReq` ()
+- class `BackupExportReq` ()
+- class `KeysPasswordReq` ()
 - def `backup_export(req)`
+- async def `backup_keys(req)`
+- def `keys_status()`
 - async def `backup_import()`
 - def `clear_cache()`
 - def `app_log(lines, level)`
@@ -1040,4 +1059,4 @@ or removing them.
 Job limits: {'search': 1, 'quick': 1, 'explainer': 1, 'tool': 2}  
 Tool job kinds: followup, rewrite, image, translate, summary, calc, tags, notes-organize, notes-ask  
 AI tasks: research, quick, followup, rewrite, summary, translate, tags, explainer, vision, notes, misc  
-i18n keys (en): 1440
+i18n keys (en): 1455

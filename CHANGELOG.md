@@ -3,6 +3,7 @@
 ## [Unreleased] - Notes Mode ("Lookup Update")
 
 ### Security (audit, December 2026)
+- **API keys are stored encrypted**: by Windows for your user account (DPAPI) on PCs, and with the phone's key store on Android, so a copied settings file is useless elsewhere. Keys saved by earlier versions are encrypted when this version starts; keys that can't be unlocked on a new device are shown in Settings to enter again. Backups that include keys protect them with a password you choose
 - **AIRAG's page only opens from AIRAG itself** (window, tray, Start menu, phone app): other programs on the computer, and other apps on the phone, could reach AIRAG's local address and use it fully (History, notes, settings, paid AI calls). Bookmarks of the local address now ask you to open AIRAG from its window
 - **Web pages in My library can't run as AIRAG**: library files are shown with scripts turned off (or downloaded), so an .html file in a library folder can't use AIRAG's API when its source link is opened
 - **Search keys stay out of error messages**: the Google key goes in a header instead of the address, and keys are removed from search errors (they could end up in History and backups)

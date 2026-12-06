@@ -351,7 +351,10 @@ function wireSystem(dlg) {
     setTimeout(() => location.reload(), 600);
   };
   $("#bkExport", dlg).onclick = async () => {
-    const r = await api("/api/backup/export", { method: "POST", body: { include_keys: $("#bkKeys").checked } }).catch(e => ({ error: e.message }));
+    const keys = $("#bkKeys").checked;
+    const password = keys ? await askPassword(t("keys.exportTitle"), t("keys.exportHelp"), true) : "";
+    if (password === null) return;
+    const r = await api("/api/backup/export", { method: "POST", body: { include_keys: keys, password } }).catch(e => ({ error: e.message }));
     toast(r.error || t("sys.exported", { path: r.path }), 7000);
   };
   $("#bkImport", dlg).onclick = async () => {
@@ -359,6 +362,14 @@ function wireSystem(dlg) {
     const r = await api("/api/backup/import", { method: "POST" }).catch(e => ({ error: e.message }));
     if (r.error) { toast(r.error, 6000); return; }
     if (!r.imported) return;
+    while (r.keys_need_password) {          // the backup's keys are protected with the password chosen when exporting
+      const pw = await askPassword(t("keys.importTitle"), t("keys.importHelp"));
+      if (pw === null) { toast(t("keys.skipped"), 6000); break; }
+      const k = await api("/api/backup/keys", { method: "POST", body: { password: pw } }).catch(e => ({ error: e.message }));
+      if (k.error) { toast(k.error, 5000); continue; }
+      toast(t("keys.restored", { n: k.restored }), 4000);
+      break;
+    }
     toast(t("sys.imported", { s: r.settings ? "✓" : "-", n: r.history }), 6000);
     setTimeout(() => location.reload(), 1200);
   };
@@ -709,7 +720,7 @@ function wireAppearance(dlg) {
 function modelPane(sc, st) {
   const hide = android() ? DESKTOP_ONLY_PROVIDERS : PHONE_ONLY_PROVIDERS;
   const provOpts = sc.llm.providers.filter(p => !hide.includes(p.name) || p.name === st.llm.provider).map(p => `<option value="${p.name}" ${p.name === st.llm.provider ? "selected" : ""}>${h(p.label)}</option>`).join("");
-  return `<h3>${h(t("tab.model"))}</h3><p>${h(t("set.modelIntro"))}</p>
+  return `<h3>${h(t("tab.model"))}</h3><p>${h(t("set.modelIntro"))}</p><p class="status-line keys-note"></p>
     <div class="field"><label>${h(t("model.provider"))}</label><select data-path="llm.provider" id="provSel">${provOpts}</select></div>
     <div id="ollamaPanel" hidden></div>
     ${sc.llm.providers.map(p => `<div class="sub-box" data-prov-box="${p.name}">${fields(p.fields, "p", `llm.providers.${p.name}`, st.llm.providers[p.name])}</div>`).join("")}
@@ -724,7 +735,45 @@ function provPayload() {
   return { provider: p, config: c.llm.providers[p], temperature: c.llm.temperature };
 }
 
+// how API keys are stored here (encrypted by Windows / the phone's key store), and keys that couldn't be unlocked
+async function refreshKeys(dlg) {
+  const r = await api("/api/keys/status").catch(() => null);
+  if (!r) return;
+  const bad = (r.unreadable || []).length;
+  $$(".keys-note", dlg).forEach(el => {
+    el.textContent = bad ? t("keys.unreadable", { n: bad }) : t("keys." + (["dpapi", "aks"].includes(r.kind) ? r.kind : "none"));
+    el.className = "status-line keys-note " + (bad ? "warn" : r.kind === "none" ? "" : "ok");
+  });
+}
+
+// a small password dialog; twice=true asks to type it again. Resolves to the password, or null if cancelled.
+function askPassword(title, help, twice = false) {
+  return new Promise(resolve => {
+    const d = document.body.appendChild(Object.assign(document.createElement("dialog"), { className: "dlg narrow pw-dlg" }));
+    d.innerHTML = `<form method="dialog"><div class="dlg-head"><h2>${h(title)}</h2></div>
+      <div class="dlg-body"><p class="help">${h(help)}</p>
+        <div class="field"><input type="password" id="pwA" class="input" autocomplete="new-password" aria-label="${h(t("keys.password"))}" placeholder="${h(t("keys.password"))}"></div>
+        ${twice ? `<div class="field"><input type="password" id="pwB" class="input" autocomplete="new-password" aria-label="${h(t("keys.passwordAgain"))}" placeholder="${h(t("keys.passwordAgain"))}"></div>` : ""}
+        <p class="status-line err" id="pwErr"></p></div>
+      <div class="dlg-foot"><button class="btn sm ghost" value="cancel">${h(t("common.cancel"))}</button>
+        <button class="btn sm primary" value="ok" id="pwOk">${h(t("keys.continue"))}</button></div></form>`;
+    let done = false;
+    const finish = v => { if (done) return; done = true; d.close(); d.remove(); resolve(v); };
+    $("#pwOk", d).onclick = e => {
+      e.preventDefault();
+      const a = $("#pwA", d).value;
+      if (a.length < 8) { $("#pwErr", d).textContent = t("keys.tooShort"); return; }
+      if (twice && a !== $("#pwB", d).value) { $("#pwErr", d).textContent = t("keys.noMatch"); return; }
+      finish(a);
+    };
+    d.addEventListener("close", () => finish(null));
+    d.showModal();
+    $("#pwA", d).focus();
+  });
+}
+
 function wireModel(dlg) {
+  refreshKeys(dlg);
   const sync = () => {
     const p = $("#provSel").value;
     $$("[data-prov-box]", dlg).forEach(b => (b.hidden = b.dataset.provBox !== p));
@@ -824,7 +873,7 @@ function searchPane(sc, st) {
   const backOpts = sc.search.backends.map(b => `<option value="${b.name}" ${b.name === st.search.backend ? "selected" : ""}>${h(b.label)}</option>`).join("");
   const imgOpts = `<option value="none">${h(t("search.none"))}</option>` + sc.search.backends.filter(b => b.supports_images)
     .map(b => `<option value="${b.name}" ${b.name === st.search.image_backend ? "selected" : ""}>${h(b.label)}</option>`).join("");
-  return `<h3>${h(t("tab.search"))}</h3><p>${h(t("set.searchIntro"))}</p>
+  return `<h3>${h(t("tab.search"))}</h3><p>${h(t("set.searchIntro"))}</p><p class="status-line keys-note"></p>
     <div class="field"><label>${h(t("search.web"))}</label><select data-path="search.backend" id="backSel">${backOpts}</select></div>
     <div class="field"><label>${h(t("search.images"))}</label><select data-path="search.image_backend" id="imgSel">${imgOpts}</select></div>
     ${sc.search.backends.filter(b => b.fields.length).map(b => `<div class="sub-box" data-backend-box="${b.name}"><div class="side-title">${h(b.label)}</div>${fields(b.fields, "p", `search.backends.${b.name}`, st.search.backends[b.name])}</div>`).join("")}
@@ -890,6 +939,7 @@ function wireWikis(dlg) {
 
 function wireSearch(dlg) {
   wireWikis(dlg);
+  refreshKeys(dlg);
   const sync = () => {
     const used = new Set([$("#backSel").value, $("#imgSel").value]);
     $$("[data-backend-box]", dlg).forEach(b => (b.hidden = !used.has(b.dataset.backendBox)));

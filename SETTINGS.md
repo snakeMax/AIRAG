@@ -286,7 +286,14 @@ Shown when Claude (Anthropic API) is your AI service. Each kind of work has its 
 How varied the wording is. The default 0.3 keeps articles factual; higher values are more creative but less precise.
 
 ### API keys
-Stored only on your device and never shown to the AI.
+Stored only on your device and never shown to the AI. They're saved **encrypted**, with a key the operating system keeps (not one inside AIRAG, which is open source, so a built-in key would be public):
+- **Windows:** encrypted by Windows for your user account (DPAPI). A copy of `settings.json` can't be read on another PC, by another user account, from a backup or from a stolen disk.
+- **Phone:** encrypted with a key in the phone's key store (secure hardware where the phone has it). The key never leaves it, so the saved keys only work on that phone, in AIRAG.
+- **Linux or Mac (run from source):** kept in your private settings file as before.
+
+The same goes for the PC link pairing code. Keys saved by earlier versions are encrypted the first time this version starts. Settings → AI and Settings → Search show how keys are stored on this device. If saved keys can't be unlocked (settings copied from another PC or phone, or Windows reinstalled), they count as empty; Settings says so, and you enter them again.
+
+This protects the file, not a computer that's already infected: a program running as you can ask Windows to unlock the keys, just as AIRAG does.
 
 ---
 
@@ -690,7 +697,7 @@ Links in articles, answers and notes in Read view work like links in the PDF rea
 A file you open is titled with its file name; above it, *Opened file* and the full file name, and *Opened in AIRAG, no AI used* instead of an author. Its web links are listed under *Links in this file* (left out when it has none). Spreadsheets show title rows (like *Price list valid from 1 Dec*) above the table, leave out columns that are empty everywhere, and wide tables scroll sideways instead of squeezing their columns.
 
 ### Backup / import (Settings → System)
-Exports your settings and history to one file, and imports them again. API keys are only included if you tick that option.
+Exports your settings and history to one file, and imports them again. API keys are only included if you tick *Include API keys*. You then choose a password (at least 8 characters, asked twice) and the keys in the file are encrypted with it, so the backup can be restored on any device but its keys can't be read without the password. Importing such a backup asks for the password. *Cancel* imports everything else without the keys; a wrong password lets you try again. AIRAG can't recover a forgotten password.
 
 ---
 

@@ -243,7 +243,7 @@ GENERAL_SCHEMA: dict = {
     ],
 }
 
-_lock = threading.Lock()
+_lock = threading.RLock()        # re-entrant: loading can encrypt old plain keys while a save holds it
 
 
 def field_defaults(fields: List[dict]) -> dict:
@@ -485,12 +485,76 @@ def load(with_env: bool = True) -> dict:
     lib = raw.get("library", {})
     if lib.get("extensions") == ".md, .markdown, .txt, .text, .rst, .org, .tex, .pdf, .docx, .odt, .html, .htm, .csv, .json, .log":
         lib["extensions"] = ".md, .markdown, .txt, .text, .rst, .org, .tex, .log, .pdf, .docx, .odt, .rtf, .pptx, .odp, .html, .htm, .csv, .tsv, .json, .xlsx, .ods, .db, .sqlite"    # 0.4.1: more file types; only when the list was never changed
-    s = _coerce(deep_merge(defaults(), raw))
+    _seal_files_once(raw)
+    s = _reveal(_coerce(deep_merge(defaults(), raw)))
     if with_env:
         for path, f in _secret_fields():
             if not _get(s, path) and f.get("env") and os.environ.get(f["env"]):
                 _set(s, path, os.environ[f["env"]])
     return s
+
+
+# ---------------------------------------------------------------- API keys encrypted at rest (keyvault.py)
+def vault_paths() -> List[List[str]]:
+    """Settings that are secrets: API keys of AI services and search engines, and the PC link pairing code."""
+    return [path for path, _ in _secret_fields()] + [["app", "pclink_code"]]
+
+
+def _reveal(s: dict) -> dict:
+    """Unlock the encrypted keys in loaded settings (in memory only). A key that can't be unlocked here (another
+    PC or phone, Windows reinstalled) becomes empty, and Settings says so."""
+    from . import keyvault
+    for path in vault_paths():
+        v = _get(s, path)
+        if keyvault.is_sealed(v):
+            plain = keyvault.open_value(v)
+            if plain is None:
+                keyvault.unreadable.add(".".join(path))
+                plain = ""
+            else:
+                keyvault.unreadable.discard(".".join(path))
+            _set(s, path, plain)
+    return s
+
+
+def _seal(d: dict) -> dict:
+    """Encrypt the keys in settings that are about to be written (nothing changes where there's no key store)."""
+    from . import keyvault
+    for path in vault_paths():
+        v = _get(d, path)
+        if isinstance(v, str) and v and not keyvault.is_sealed(v):
+            _set(d, path, keyvault.seal(v))
+            keyvault.unreadable.discard(".".join(path))
+    return d
+
+
+_migrated = False
+
+
+def _seal_files_once(raw: dict) -> None:
+    """Keys saved by earlier versions are in plain text: encrypt them in settings.json and its backup copy, once."""
+    global _migrated
+    from . import keyvault
+    if _migrated or keyvault.backend() is None:
+        return
+    _migrated = True
+    with _lock:
+        for f in (SETTINGS_PATH, _backup_path()):
+            try:
+                data = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            before = json.dumps(data, sort_keys=True)
+            try:
+                _seal(data)
+            except Exception as e:
+                import logging
+                logging.getLogger("airag").warning("couldn't encrypt the saved keys: %s", e)
+                return
+            if json.dumps(data, sort_keys=True) != before:
+                paths.atomic_write_text(f, json.dumps(data, indent=2, ensure_ascii=False))
 
 
 def masked(s: dict) -> dict:
@@ -525,7 +589,7 @@ def save(incoming: dict) -> dict:
                 paths.atomic_write_text(_backup_path(), SETTINGS_PATH.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
-        paths.atomic_write_text(SETTINGS_PATH, json.dumps(new, indent=2, ensure_ascii=False))
+        paths.atomic_write_text(SETTINGS_PATH, json.dumps(_seal(new), indent=2, ensure_ascii=False))
     return load()
 
 

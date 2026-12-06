@@ -438,18 +438,42 @@ def system_info(refresh: bool = False):
 
 
 # backup: export / import settings and history
-class ExportReq(BaseModel):
+class BackupExportReq(BaseModel):
     include_keys: bool = False
+    password: str = ""
+
+
+class KeysPasswordReq(BaseModel):
+    password: str
 
 
 @app.post("/api/backup/export")
-def backup_export(req: ExportReq):
+def backup_export(req: BackupExportReq):
     from . import backup, mylibrary
     try:
-        path = backup.export(mylibrary.ensure(config.load()) / "Backups", req.include_keys)
-    except OSError as e:
+        path = backup.export(mylibrary.ensure(config.load()) / "Backups", req.include_keys, req.password)
+    except (OSError, ValueError) as e:
         raise _err(e)
     return {"path": str(path)}
+
+
+@app.post("/api/backup/keys")
+async def backup_keys(req: KeysPasswordReq):
+    """The password for the keys in the backup just imported (they're restored and encrypted for this device)."""
+    from . import backup
+    try:
+        n = await asyncio.to_thread(backup.open_keys, req.password)
+    except ValueError as e:
+        raise _err(e)
+    return {"restored": n}
+
+
+@app.get("/api/keys/status")
+def keys_status():
+    """How API keys are stored here, and which saved ones couldn't be unlocked (another PC or phone)."""
+    from . import keyvault
+    config.load()
+    return {"kind": keyvault.kind(), "unreadable": sorted(keyvault.unreadable)}
 
 
 @app.post("/api/backup/import")
