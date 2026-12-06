@@ -35,8 +35,10 @@ def main() -> int:
             problems.append(f"{rel}: private file must not be committed")
             continue
         p = ROOT / rel
-        if p.suffix.lower() in (".png", ".ico", ".exe", ".zip", ".pyc"):
+        if p.suffix.lower() in (".png", ".ico", ".exe", ".zip", ".pyc", ".gz", ".wasm", ".bcmap", ".pfb", ".ttf", ".otf"):
             continue
+        if rel.endswith(".wasm.js") and rel.startswith("web/vendor/"):
+            continue     # bundled engines with their machine code inlined as base64: random letters, not keys
         try:
             text = p.read_text(encoding="utf-8", errors="ignore")
         except OSError:
