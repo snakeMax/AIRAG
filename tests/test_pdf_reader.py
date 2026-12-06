@@ -166,5 +166,5 @@ def test_frame_script_is_valid_js():
     code = ("const src=require('fs').readFileSync(0,'utf8');const m=src.match(/const FRAME = (`[\\s\\S]*?<\\/html>`);/);"
             "const BASE='';const html=eval(m[1]);const js=html.split(/<script[^>]*>/).slice(1).map(p=>p.split('</script>')[0]).join(';\\n');"
             "new Function('return async () => {' + js.replace(/^\\s*import .*$/gm, '') + '}');")
-    r = subprocess.run([node, "-e", code], input=src, capture_output=True, text=True, timeout=60)
+    r = subprocess.run([node, "-e", code], input=src, capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0, r.stderr[-500:]

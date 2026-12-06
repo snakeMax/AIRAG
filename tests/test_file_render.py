@@ -114,10 +114,10 @@ def test_markdown_renderer_escapes_and_breaks(tmp_path):
     from pathlib import Path
     js = Path(__file__).resolve().parents[1] / "web" / "js" / "markdown.js"
     script = tmp_path / "t.mjs"
-    script.write_text(f'import {{ render }} from "{js.as_posix()}";\n'
+    script.write_text(f'import {{ render }} from "{js.as_uri()}";\n'
                       'console.log(render("| a | b |\\n|---|---|\\n| x \\\\| y | z |"));\n'
                       'console.log(render("one  \\ntwo \\\\*three\\\\* C:\\\\Users"));\n', encoding="utf-8")
-    out = subprocess.run(["node", str(script)], capture_output=True, text=True, timeout=30).stdout
+    out = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8", timeout=30).stdout
     assert "<td>x | y</td><td>z</td>" in out
     assert "one<br>two *three* C:\\Users" in out
 

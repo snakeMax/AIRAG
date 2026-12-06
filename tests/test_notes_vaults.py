@@ -69,8 +69,11 @@ def test_main_vault_api(tmp_path, monkeypatch):
 def test_obsidian_link_is_built_from_the_vault_path():
     from pathlib import Path
     from airag.notes import obsidian
-    u = obsidian.uri_for(Path("/home/me/My vault/a&b.md"))
-    assert u == "obsidian://open?path=%2Fhome%2Fme%2FMy%20vault%2Fa%26b.md"
+    from urllib.parse import quote
+    p = Path("/home/me/My vault/a&b.md")          # on Windows this is \home\me\..., encoded the same way
+    u = obsidian.uri_for(p)
+    assert u == "obsidian://open?path=" + quote(str(p), safe="")
+    assert "%20" in u and "%26" in u and "&" not in u.split("?", 1)[1]
 
 
 def test_trash_and_restore_notes_and_folders(S):
